@@ -39,6 +39,13 @@ class Plugin extends BasePlugin
 
     private ?Settings $_effectiveSettings = null;
 
+    private bool $_storedSettingsUnreadable = false;
+
+    /**
+     * @var array<array-key, mixed>|null
+     */
+    private ?array $_configFile = null;
+
     public static function config(): array
     {
         return [
@@ -195,6 +202,12 @@ class Plugin extends BasePlugin
 
         $settings = $this->getSettings();
 
+        // Without the stored exclusions a parameter's render could be cached under the plain URL.
+        if ($this->_storedSettingsUnreadable) {
+            $event->isValid = false;
+            return;
+        }
+
         // A nested entry with its own URI has no section.
         if (QueryStringExclusion::isExcluded(
             $request->getQueryParams(),
@@ -216,6 +229,7 @@ class Plugin extends BasePlugin
                 $this->_projectConfigSettings(),
                 $this->_configFileSettings(),
             ), false);
+            $this->_storedSettingsUnreadable = $this->settingsStore->isUnreadable();
             $this->_effectiveSettings = $settings;
         }
 
@@ -253,10 +267,15 @@ class Plugin extends BasePlugin
      */
     private function _configFileSettings(): array
     {
-        $config = Craft::$app->getConfig()->getConfigFromFile('_craft-blitz');
+        // getConfigFromFile() includes the file again on every call, on top of Craft's own include at plugin load.
+        if ($this->_configFile === null) {
+            $config = Craft::$app->getConfig()->getConfigFromFile('_craft-blitz');
 
-        // Craft also accepts a callable or a config object here; neither fits this plugin's settings.
-        return is_array($config) ? $config : [];
+            // Craft also accepts a callable or a config object here; neither fits this plugin's settings.
+            $this->_configFile = is_array($config) ? $config : [];
+        }
+
+        return $this->_configFile;
     }
 
     private function _projectConfigSettings(): mixed
