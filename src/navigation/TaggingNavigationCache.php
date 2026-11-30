@@ -17,8 +17,9 @@ class TaggingNavigationCache extends NavigationCache
 {
     public function getCachedNodes(NodeQuery $query): ?array
     {
-        // Tagging on a miss too: the nodes Navigation then queries and caches are the same menu.
-        if (isset(Blitz::$plugin) && $this->shouldCacheQuery($query)) {
+        // Tagging on a miss too: the nodes Navigation then queries and caches are the same menu. With
+        // Blitz caching off nothing is stored, so neither the tags nor the extra check are needed.
+        if (isset(Blitz::$plugin) && Blitz::$plugin->settings->cachingEnabled && $this->shouldCacheQuery($query)) {
             CacheTags::addTo(
                 Blitz::$plugin->generateCache->options,
                 ...NavigationTags::forRead($this->buildTagsForQuery($query)),
