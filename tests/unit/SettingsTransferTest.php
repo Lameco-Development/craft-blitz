@@ -163,7 +163,7 @@ final class SettingsTransferTest extends TestCase
 
         self::assertSame([], $stringRows['settings']['sectionQueryStringParams']);
 
-        // Project config can store the rows with explicit keys (fivoor: 0:, 1:, …).
+        // Project config can store the rows with explicit integer keys (0:, 1:, …).
         $keyedRows = SettingsTransfer::plan(
             ['sectionQueryStringParams' => [
                 5 => ['section' => 'news:article', 'queryStringParams' => 'page'],
