@@ -1,0 +1,159 @@
+# Query string exclusions in the database
+
+Status: design, awaiting approval (2026-11-30)
+Branch: `feature/database-settings`, cut from `origin/development` (93e9ca2)
+
+## Intent
+
+The plugin's two settings, `globalQueryStringParams` and `sectionQueryStringParams`, live in project
+config (`plugins._craft-blitz.settings`). Changing an exclusion on a live site therefore means editing
+it locally, committing the YAML and deploying, because Craft hides plugin settings where
+`allowAdminChanges` is off (`vendor/craftcms/cms/src/controllers/PluginsController.php:114`).
+
+Laméco developers want to manage these values per environment, without a deploy, the way Formie's
+forms live in the database while its settings live in project config. The settings move to a database
+table; existing projects keep the values they have today.
+
+## Goals
+
+- The two settings are stored in the database and editable in the CP on every environment, including
+  production with `allowAdminChanges` off.
+- Each environment keeps its own values; nothing about them travels through project config.
+- `php craft up` on an existing 6.x project copies that environment's current values into the
+  database and removes them from project config, with no manual step.
+- A fresh install works with an empty table.
+- Exclusion behaviour at request time is unchanged: same matching, same page parameter handling.
+
+## Non-goals
+
+- The forced Blitz settings (`BLITZ_ENABLED`, `BLITZ_GENERATOR`, `BLITZ_REFRESH_MODE`, `BLITZ_SSI`, …)
+  stay environment variables (`src/Plugin.php:71`).
+- No per-row storage, history, audit log or import/export.
+- No change to how sections and entry types are referenced (`sectionHandle:entryTypeHandle`).
+- No editor role or user permission beyond admins: the users are developers.
+
+## Anti-goals
+
+- An upgrade that silently loses an environment's exclusions. Losing one makes Blitz cache a
+  parameter's render under the plain URL for every visitor (README, "Query string exclusions").
+- A settings page that looks editable but writes to project config, or a YAML key that still looks
+  meaningful after the move.
+
+## Constraints
+
+- Craft 5 (5.12.1 in `composer.lock`), Blitz ^5.14.6, PHP ^8.2.
+- Plugin handle `_craft-blitz`; current `schemaVersion` `2.0.0` (`src/Plugin.php:35`).
+- `m261112_000000_section_handle_rows` reads and rewrites the same project config key and must run
+  before the new migration (timestamp order guarantees it).
+- `config/_craft-blitz.php` overrides the CP today (Craft merges it in at plugin load,
+  `vendor/craftcms/cms/src/services/Plugins.php:934`). That override is documented in the README and
+  stays.
+- `craft up` runs `migrate/all` before `project-config/apply`
+  (`vendor/craftcms/cms/src/console/controllers/UpController.php:64-80`), so during the migration an
+  environment's stored project config still holds its old values.
+- The CI suite (`composer test`) has no database; existing tests are pure unit tests.
+
+## Approaches
+
+Storage:
+
+- **A. One settings row, JSON (chosen).** A table holds the settings as one JSON document in the
+  shape of `models/Settings.php`. `getSettings()` hydrates from it, so `QueryStringExclusion`, its
+  tests and the config file override keep working as they are.
+- B. One row per exclusion (global list plus one row per section/entry type). Cleaner for per-row
+  history or a larger editor, but it rewrites the matching code and tests for no current need.
+
+Migration:
+
+- **1. One release (chosen).** The migration copies the environment's stored values into the table
+  and removes the project config key; other environments get the removal from the committed YAML.
+  Risk: a deploy that runs `project-config/apply` before migrations loses that environment's values
+  (recoverable from the YAML in git history). Mitigated below.
+- 2. Two releases (copy first, remove the YAML key a release later). Safe under any deploy order,
+  but leaves an inert YAML key that invites edits for a release cycle.
+
+Kevin picked A1 on 2026-11-30.
+
+## Design
+
+### Storage
+
+- New table `{{%lameco_blitz_settings}}`: `id`, `settings` (JSON/text), `dateCreated`, `dateUpdated`,
+  `uid`. One row at most.
+- `Install.php` creates the table on fresh installs. The upgrade migration creates it when missing,
+  since existing installs never run `Install.php`.
+- `schemaVersion` goes to `2.1.0`.
+
+### Reading the settings
+
+- Effective settings = stored row, then `config/_craft-blitz.php` on top (file wins, as today).
+- Read once per request, at most one query. The request-time veto (`_vetoUncacheableRequest`) calls
+  `getSettings()` on every cacheable request.
+- When the table does not exist yet (plugin code updated, migration not yet run), fall back to the
+  stored project config value so exclusions keep working until `craft up` has run.
+- How the merge is wired (overriding `getSettings()`/`createSettingsModel()`, or a small service) is
+  the builder's call; Craft's own `setSettings()` keeps receiving the config file values at load.
+
+### CP screen
+
+- `hasCpSection = true`: a "Laméco Blitz" item in the CP sidebar, admin-only, available whether or
+  not `allowAdminChanges` is on.
+- The page reuses today's form (`templates/_settings.twig`): the global list and the editable table of
+  section/entry type rows. A controller action validates and saves the row.
+- A field set in `config/_craft-blitz.php` is shown read-only with a note that the config file sets it.
+- `hasCpSettings` stays true and `getSettingsResponse()` redirects to the new page, so the Plugins
+  screen's settings link still leads somewhere. Overriding `getSettingsResponse()` also keeps Craft
+  from showing its read-only project config view (`vendor/craftcms/cms/src/base/Plugin.php:135`).
+
+### Migration `m2611xx_xxxxxx_settings_to_database`
+
+On every environment, in this order:
+
+1. Create the table if it does not exist.
+2. If the table already has a row, stop: the values were copied before (idempotent).
+3. Read `plugins._craft-blitz.settings` from the environment's **stored** project config
+   (`get($path)`, not the incoming YAML), unpack the associative arrays and insert the row, also when
+   both values are empty, so step 2 holds next time.
+4. Remove `plugins._craft-blitz.settings` from project config only where the incoming YAML's
+   `schemaVersion` is below `2.1.0`, the same guard as `m261112`: the environment where a developer
+   runs it first. Every other environment receives the removal when `craft up` applies the committed
+   YAML.
+
+`safeDown()` returns false, like `m261112`.
+
+Deploy-order risk: if an environment applies project config before running migrations, the stored
+value is already gone at step 3. Before release, check the deploy scripts in use (Rootnet deploy,
+`craft up` vs separate `project-config/apply` + `migrate/all`) and document the required order in the
+README's Upgrading section.
+
+### Upgrade procedure (README, Upgrading)
+
+From 6.x:
+
+1. `composer update lameco/craft-blitz` locally, run `php craft up`, check the "Laméco Blitz" CP page
+   shows the expected values, commit `composer.lock` and the YAML (the settings key is gone).
+2. Deploy; each environment runs `php craft up`, which copies its own stored values into its database
+   before the YAML removes them.
+3. From then on, change exclusions in the CP on each environment. Values no longer travel between
+   environments; a database copied from production brings production's values along.
+
+## Tests
+
+- Pure logic gets unit tests in the existing style (no database), e.g. the decision of what the
+  migration copies and whether it removes the key (stored value, YAML schema version, existing row),
+  and the merge order of stored values and config file overrides. The bug each catches: an
+  environment losing or double-copying its values; the config file no longer winning.
+- Table, controller and the migration's database writes are only exercised on a real Craft install:
+  run the upgrade on a local project that uses the plugin (6.x with rows, then this branch) and on a
+  fresh install, and report those as manual checks since CI does not cover them.
+
+## Left to the builder
+
+- Exact table and migration names, JSON column type, and how the settings merge is wired.
+- Controller and template details, as long as the behaviour above holds.
+- Whether the request-time read is cached beyond the request.
+
+## Open
+
+- Merge order with `feature/blitz-docs-defaults`, which is not yet in `development` and also edits
+  `src/Plugin.php` and the README.
