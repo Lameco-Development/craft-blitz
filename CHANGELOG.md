@@ -6,24 +6,15 @@ The tags `4.0.0`, `5.0.0` and `5.0.1` (2024) belong to an earlier implementation
 
 ## [6.2.0](https://github.com/Lameco-Development/craft-blitz/compare/6.1.0...6.2.0) (2026-11-30)
 
+Clear the Blitz cache once after updating: pages cached before 6.2.0 carry no Navigation menu tags.
 
 ### Features
 
-* map Navigation cache tags to Blitz tags ([d60376b](https://github.com/Lameco-Development/craft-blitz/commit/d60376b7f625fdfd8ab5a60d21373e31ca70a9b4))
-* refresh Blitz-cached pages and fragments when a Navigation menu changes ([8678fdd](https://github.com/Lameco-Development/craft-blitz/commit/8678fdd930adf96bc66ec9d43a21bf7b378acad5))
-* refresh Blitz-cached pages when a Navigation menu changes ([28a66ca](https://github.com/Lameco-Development/craft-blitz/commit/28a66ca1608965fbfe2d44b6fc43642abe9162a3))
+* refresh Blitz-cached pages and fragments when a Navigation 4.1+ menu changes, without template changes ([#28](https://github.com/Lameco-Development/craft-blitz/pull/28))
 
+### Documentation
 
-### Bug Fixes
-
-* leave Navigation's tree cache alone when it is missing or already replaced ([979c792](https://github.com/Lameco-Development/craft-blitz/commit/979c7925f5e484273afa964cdc226e99ae8bdeef))
-* refresh every site of a Navigation menu whose nodes propagate across sites ([11420bc](https://github.com/Lameco-Development/craft-blitz/commit/11420bcb010f6e4c7dc5aab197f27d86c466e36e))
-* reject a Navigation tree cache method that returns by reference ([d2aad3e](https://github.com/Lameco-Development/craft-blitz/commit/d2aad3e28f7a5f7b86203df9d594d3884127ca82))
-* reject a nullable tags property on Navigation's invalidation event ([b8d2681](https://github.com/Lameco-Development/craft-blitz/commit/b8d268164ddbba25f857d6784db9c283fdee0b32))
-* reject Navigation tags with trailing characters ([030fd1c](https://github.com/Lameco-Development/craft-blitz/commit/030fd1c8b834eb630119daa67e2a2156ae060742))
-* skip Navigation menu tagging while Blitz caching is off ([6631020](https://github.com/Lameco-Development/craft-blitz/commit/6631020b01206e25cbb19235b90f33708a559715))
-* skip the Navigation integration on any signature or payload it cannot handle ([55c3c7c](https://github.com/Lameco-Development/craft-blitz/commit/55c3c7c56e3e840ed6be5a70ffab555f3002b2d3))
-* warn when Navigation 4.1 or later is installed without its tree cache service ([5bfd572](https://github.com/Lameco-Development/craft-blitz/commit/5bfd57233322a1c83f6c8a0dd1255d177469825d))
+* how to clear the Blitz cache, which query string parameters to list, and what changes when upgrading ([#26](https://github.com/Lameco-Development/craft-blitz/pull/26))
 
 ## [6.1.0](https://github.com/Lameco-Development/craft-blitz/compare/6.0.1...6.1.0) (2026-11-12)
 
