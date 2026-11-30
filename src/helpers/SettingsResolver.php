@@ -58,13 +58,14 @@ final class SettingsResolver
 
     /**
      * @param array<array-key, mixed>|null $stored The stored row, or null when the table is missing or empty
-     * @param mixed $projectConfigFallback The unpacked plugins._craft-blitz.settings, used until the migration has run
+     * @param callable(): mixed $projectConfigFallback Reads the unpacked plugins._craft-blitz.settings, used
+     * until the migration has run; only called when there is no stored row
      * @param array<array-key, mixed> $fileSettings The values from config/_craft-blitz.php
      * @return array{globalQueryStringParams: string, sectionQueryStringParams: list<array<array-key, mixed>>}
      */
-    public static function resolve(?array $stored, mixed $projectConfigFallback, array $fileSettings): array
+    public static function resolve(?array $stored, callable $projectConfigFallback, array $fileSettings): array
     {
-        $base = self::normalise($stored ?? $projectConfigFallback);
+        $base = self::normalise($stored ?? $projectConfigFallback());
         $file = self::normalise($fileSettings);
 
         return [

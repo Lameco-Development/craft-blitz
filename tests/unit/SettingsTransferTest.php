@@ -3,11 +3,30 @@
 namespace lameco\blitz\tests\unit;
 
 use lameco\blitz\helpers\SettingsTransfer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsTransferTest extends TestCase
 {
     private const EMPTY_SETTINGS = ['globalQueryStringParams' => '', 'sectionQueryStringParams' => []];
+
+    /**
+     * @return iterable<string, array{?string, bool}>
+     */
+    public static function installedSchemaVersions(): iterable
+    {
+        yield 'not installed' => [null, false];
+        yield 'empty' => ['', false];
+        yield 'before the migration' => ['2.0.0', false];
+        yield 'migrated' => ['2.1.0', true];
+        yield 'later release' => ['2.2.0', true];
+    }
+
+    #[DataProvider('installedSchemaVersions')]
+    public function testMissingTableIsUnreadableOnceTheMigrationHasRun(?string $installed, bool $unreadable): void
+    {
+        self::assertSame($unreadable, SettingsTransfer::missingTableIsUnreadable($installed));
+    }
 
     public function testCopiesStoredValuesAndConvertsSectionIdRows(): void
     {

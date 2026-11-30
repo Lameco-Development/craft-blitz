@@ -15,6 +15,21 @@ final class SettingsTransfer
     public const SCHEMA_VERSION = '2.1.0';
 
     /**
+     * Whether a missing settings table means the settings cannot be read, rather than that the
+     * migration has not run yet. Once Craft records this schema version as installed the migration
+     * has created the table and removed the project config values, so falling back to project config
+     * would silently drop the exclusions.
+     *
+     * @param string|null $installedSchemaVersion The plugin's schema version as Craft stored it, null when unknown
+     */
+    public static function missingTableIsUnreadable(?string $installedSchemaVersion): bool
+    {
+        return $installedSchemaVersion !== null
+            && $installedSchemaVersion !== ''
+            && version_compare($installedSchemaVersion, self::SCHEMA_VERSION, '>=');
+    }
+
+    /**
      * @param mixed $stored The unpacked value of plugins._craft-blitz.settings from the stored project config
      * @param callable(int): (array{handle: string, entryTypes: string[]}|null) $resolveSection
      * @return array{

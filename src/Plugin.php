@@ -238,7 +238,7 @@ class Plugin extends BasePlugin
             $settings = $this->createSettingsModel();
             $settings->setAttributes(SettingsResolver::resolve(
                 $this->settingsStore->load(),
-                $this->_projectConfigSettings(),
+                fn() => $this->_projectConfigSettings(),
                 $this->_configFileSettings(),
             ), false);
             $this->_storedSettingsUnreadable = $this->settingsStore->isUnreadable();

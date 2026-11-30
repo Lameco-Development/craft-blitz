@@ -66,16 +66,9 @@ class SettingsController extends Controller
     private function _renderFailedSave(array $posted, array $errors): Response
     {
         $store = Plugin::getInstance()->settingsStore;
+        $store->load();
 
-        try {
-            $store->load();
-            $unreadable = $store->isUnreadable();
-        } catch (DbException) {
-            // The fail flash already reports the database problem that stopped the save.
-            $unreadable = false;
-        }
-
-        return $this->_render($posted, $errors, $unreadable);
+        return $this->_render($posted, $errors, $store->isUnreadable());
     }
 
     /**

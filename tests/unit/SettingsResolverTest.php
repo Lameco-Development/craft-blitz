@@ -14,7 +14,7 @@ final class SettingsResolverTest extends TestCase
             ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => []],
             SettingsResolver::resolve(
                 ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => []],
-                ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
+                fn() => self::fail('The project config fallback was read although a row is stored.'),
                 [],
             ),
         );
@@ -26,7 +26,7 @@ final class SettingsResolverTest extends TestCase
             ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
             SettingsResolver::resolve(
                 null,
-                ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
+                fn() => ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
                 [],
             ),
         );
@@ -44,7 +44,7 @@ final class SettingsResolverTest extends TestCase
                 'globalQueryStringParams' => 'page,q,sort',
                 'sectionQueryStringParams' => [['section' => 'news:article', 'queryStringParams' => 'page']],
             ],
-            SettingsResolver::resolve($stored, null, ['globalQueryStringParams' => 'page,q']),
+            SettingsResolver::resolve($stored, fn() => null, ['globalQueryStringParams' => 'page,q']),
         );
 
         self::assertSame(
@@ -55,7 +55,7 @@ final class SettingsResolverTest extends TestCase
                     ['section' => 'news:article', 'queryStringParams' => 'page'],
                 ],
             ],
-            SettingsResolver::resolve($stored, null, [
+            SettingsResolver::resolve($stored, fn() => null, [
                 'sectionQueryStringParams' => [['section' => 'searchPage:searchPage', 'queryStringParams' => 'q']],
             ]),
         );
@@ -65,7 +65,7 @@ final class SettingsResolverTest extends TestCase
     {
         self::assertSame(
             ['globalQueryStringParams' => '', 'sectionQueryStringParams' => []],
-            SettingsResolver::resolve(['sectionQueryStringParams' => 'news:article'], null, []),
+            SettingsResolver::resolve(['sectionQueryStringParams' => 'news:article'], fn() => null, []),
         );
 
         self::assertSame(
@@ -75,7 +75,7 @@ final class SettingsResolverTest extends TestCase
             ],
             SettingsResolver::resolve(
                 ['sectionQueryStringParams' => ['first' => ['section' => 'news:article', 'queryStringParams' => 'page']]],
-                null,
+                fn() => null,
                 [],
             ),
         );

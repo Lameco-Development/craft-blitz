@@ -7,6 +7,7 @@ use craft\db\Query;
 use craft\helpers\Db;
 use craft\helpers\Json;
 use lameco\blitz\helpers\SettingsResolver;
+use lameco\blitz\helpers\SettingsTransfer;
 use yii\base\Component;
 use yii\db\Exception as DbException;
 
@@ -26,22 +27,28 @@ class SettingsStore extends Component
     private bool $_unreadable = false;
 
     /**
-     * @return array<array-key, mixed>|null Null while the table is missing (code deployed, migration
-     * not yet run) or holds no row. A row that cannot be read gives an empty array and marks the
-     * store unreadable, so the project config fallback, empty after the migration, is not used.
+     * Reads the settings row. Runs on every cacheable request, so a database error is logged and
+     * marks the store unreadable instead of failing the page.
+     *
+     * @return array<array-key, mixed>|null Null while the migration has not run yet (table missing,
+     * installed schema version below SettingsTransfer::SCHEMA_VERSION) or the table holds no row. A
+     * row or table that cannot be read gives an empty array and marks the store unreadable, so the
+     * project config fallback, empty after the migration, is not used.
      */
     public function load(): ?array
     {
         $this->_unreadable = false;
 
-        // A whole row, not scalar(), so a NULL column is not mistaken for a missing row.
-        $row = $this->_queryUnlessTableMissing(
-            fn() => (new Query())
+        try {
+            // A whole row, not scalar(), so a NULL column is not mistaken for a missing row.
+            $row = (new Query())
                 ->select(['settings'])
                 ->from(self::TABLE)
                 ->where(['id' => self::ROW_ID])
-                ->one(),
-        );
+                ->one();
+        } catch (DbException $exception) {
+            return $this->_loadFailed($exception);
+        }
 
         if (!is_array($row)) {
             return null;
@@ -50,17 +57,14 @@ class SettingsStore extends Component
         $settings = SettingsResolver::decodeStored($row['settings'] ?? null);
 
         if ($settings === null) {
-            $this->_unreadable = true;
-            Craft::error('The stored Blitz query string exclusions are not a JSON object, so pages are not cached until the settings are saved again.', __METHOD__);
-
-            return [];
+            return $this->_markUnreadable('The stored Blitz query string exclusions are not a JSON object, so pages are not cached until the settings are saved again.');
         }
 
         return $settings;
     }
 
     /**
-     * Whether the last load() found a row it could not read.
+     * Whether the last load() could not read the stored settings.
      */
     public function isUnreadable(): bool
     {
@@ -86,6 +90,45 @@ class SettingsStore extends Component
         return $this->_queryUnlessTableMissing(
             fn() => (new Query())->from(self::TABLE)->where(['id' => self::ROW_ID])->exists(),
         ) ?? false;
+    }
+
+    /**
+     * Only when the query fails is the table list read, uncached, to tell a missing table from a real
+     * database error.
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private function _loadFailed(DbException $exception): ?array
+    {
+        try {
+            $tableMissing = !Craft::$app->getDb()->tableExists(self::TABLE, true);
+        } catch (DbException) {
+            $tableMissing = false;
+        }
+
+        if (!$tableMissing) {
+            return $this->_markUnreadable('Could not read the stored Blitz query string exclusions, so pages are not cached: ' . $exception->getMessage());
+        }
+
+        $installed = Craft::$app->getPlugins()->getStoredPluginInfo('_craft-blitz')['schemaVersion'] ?? null;
+
+        if (!SettingsTransfer::missingTableIsUnreadable(is_string($installed) ? $installed : null)) {
+            // The code is deployed but the migration has not run yet: project config still holds the values.
+            return null;
+        }
+
+        return $this->_markUnreadable(sprintf('The Blitz settings table %s is missing although the settings migration has run, so pages are not cached.', self::TABLE));
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function _markUnreadable(string $message): array
+    {
+        $this->_unreadable = true;
+        Craft::error($message, __METHOD__);
+
+        return [];
     }
 
     /**
