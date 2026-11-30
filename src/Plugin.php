@@ -14,6 +14,7 @@ use craft\services\Plugins;
 use lameco\blitz\helpers\EnupalTranslationChanges;
 use lameco\blitz\helpers\QueryStringExclusion;
 use lameco\blitz\helpers\SettingsResolver;
+use lameco\blitz\helpers\SettingsTransfer;
 use lameco\blitz\helpers\TranslationRefresh;
 use lameco\blitz\helpers\TranslationTags;
 use lameco\blitz\i18n\TaggingPhpMessageSource;
@@ -34,7 +35,7 @@ use Throwable;
  */
 class Plugin extends BasePlugin
 {
-    public string $schemaVersion = '2.0.0';
+    public string $schemaVersion = SettingsTransfer::SCHEMA_VERSION;
     public bool $hasCpSettings = true;
 
     private ?Settings $_effectiveSettings = null;
