@@ -7,10 +7,13 @@ use craft\base\Event;
 use craft\base\Plugin as BasePlugin;
 use craft\elements\Entry;
 use craft\events\CancelableEvent;
+use craft\events\RegisterUrlRulesEvent;
 use craft\helpers\App;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
+use craft\helpers\UrlHelper;
 use craft\i18n\PhpMessageSource;
 use craft\services\Plugins;
+use craft\web\UrlManager;
 use lameco\blitz\helpers\EnupalTranslationChanges;
 use lameco\blitz\helpers\QueryStringExclusion;
 use lameco\blitz\helpers\SettingsResolver;
@@ -37,6 +40,7 @@ class Plugin extends BasePlugin
 {
     public string $schemaVersion = SettingsTransfer::SCHEMA_VERSION;
     public bool $hasCpSettings = true;
+    public bool $hasCpSection = true;
 
     private ?Settings $_effectiveSettings = null;
 
@@ -65,6 +69,10 @@ class Plugin extends BasePlugin
 
     private function _registerEvents(): void
     {
+        Event::on(UrlManager::class, UrlManager::EVENT_REGISTER_CP_URL_RULES, function(RegisterUrlRulesEvent $event) {
+            $event->rules['_craft-blitz'] = '_craft-blitz/settings/index';
+        });
+
         Event::on(Plugins::class, Plugins::EVENT_AFTER_LOAD_PLUGINS, function() {
             // Blitz::$plugin is an uninitialised typed property while Blitz is missing or disabled.
             if (!isset(Blitz::$plugin)) {
@@ -291,11 +299,21 @@ class Plugin extends BasePlugin
         return Craft::createObject(Settings::class);
     }
 
-    protected function settingsHtml(): ?string
+    public function getCpNavItem(): ?array
     {
-        return Craft::$app->view->renderTemplate('_craft-blitz/_settings.twig', [
-            'plugin' => $this,
-            'settings' => $this->getSettings(),
-        ]);
+        if (!Craft::$app->getUser()->getIsAdmin()) {
+            return null;
+        }
+
+        return parent::getCpNavItem();
+    }
+
+    /**
+     * The settings live in the database per environment, so the Plugins screen's settings link leads
+     * to the CP page instead of Craft's project config form or its read-only view.
+     */
+    public function getSettingsResponse(): mixed
+    {
+        return Craft::$app->getResponse()->redirect(UrlHelper::cpUrl('_craft-blitz'));
     }
 }
