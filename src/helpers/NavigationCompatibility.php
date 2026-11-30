@@ -4,15 +4,20 @@ namespace lameco\blitz\helpers;
 
 use ReflectionClass;
 use ReflectionNamedType;
+use ReflectionProperty;
+use yii\base\Event;
 
 /**
- * Checks that Navigation's tree cache service can still be replaced by TaggingNavigationCache. Navigation
- * is not a dependency, so a breaking update shows up here at runtime instead of in CI; an incompatible
- * subclass would be a fatal error on every request that renders a menu.
+ * Checks that Navigation's tree cache service can still be replaced by TaggingNavigationCache, and that
+ * its invalidation event still carries the tags. Navigation is not a dependency, so a breaking update
+ * shows up here at runtime instead of in CI; an incompatible subclass would be a fatal error on every
+ * request that renders a menu, and a changed event would leave pages tagged but never refreshed.
  */
 final class NavigationCompatibility
 {
     public const NOT_INSTALLED = 'Navigation 4.1 or later is not installed.';
+
+    public const INVALIDATION_EVENT = 'verbb\navigation\events\NavigationCacheInvalidationEvent';
 
     private const NODE_QUERY = 'verbb\navigation\elements\db\NodeQuery';
 
@@ -25,12 +30,20 @@ final class NavigationCompatibility
         'buildTagsForQuery' => 'array',
     ];
 
-    public static function problem(string $class): ?string
+    public static function problem(string $class, string $eventClass = self::INVALIDATION_EVENT): ?string
     {
         if (!class_exists($class)) {
             return self::NOT_INSTALLED;
         }
 
+        return self::cacheProblem($class) ?? self::eventProblem($eventClass);
+    }
+
+    /**
+     * @param class-string $class
+     */
+    private static function cacheProblem(string $class): ?string
+    {
         $reflection = new ReflectionClass($class);
 
         if ($reflection->isFinal()) {
@@ -48,19 +61,54 @@ final class NavigationCompatibility
 
             $method = $reflection->getMethod($name);
             $parameters = $method->getParameters();
-            $parameterType = isset($parameters[0]) ? $parameters[0]->getType() : null;
+            $parameter = $parameters[0] ?? null;
+            $parameterType = $parameter?->getType();
 
+            // Our override declares exactly (NodeQuery $query); PHP refuses to load it against a
+            // parent whose parameter is nullable, optional, by-reference or variadic.
             if (
                 !$method->isPublic()
                 || $method->isFinal()
                 || $method->isStatic()
                 || count($parameters) !== 1
+                || $parameter === null
+                || $parameter->isOptional()
+                || $parameter->isPassedByReference()
+                || $parameter->isVariadic()
                 || !$parameterType instanceof ReflectionNamedType
+                || $parameterType->allowsNull()
                 || $parameterType->getName() !== self::NODE_QUERY
                 || (string)$method->getReturnType() !== $returnType
             ) {
                 return "$class::$name() no longer has the signature public function $name(NodeQuery \$query): $returnType.";
             }
+        }
+
+        return null;
+    }
+
+    private static function eventProblem(string $eventClass): ?string
+    {
+        if (!class_exists($eventClass)) {
+            return "$eventClass no longer exists.";
+        }
+
+        if (!is_subclass_of($eventClass, Event::class)) {
+            return "$eventClass is no longer a Yii event.";
+        }
+
+        $reflection = new ReflectionClass($eventClass);
+        $tags = $reflection->hasProperty('tags') ? $reflection->getProperty('tags') : null;
+        $type = $tags?->getType();
+
+        if (
+            !$tags instanceof ReflectionProperty
+            || !$tags->isPublic()
+            || $tags->isStatic()
+            || !$type instanceof ReflectionNamedType
+            || $type->getName() !== 'array'
+        ) {
+            return "$eventClass no longer has a public array \$tags property.";
         }
 
         return null;

@@ -83,4 +83,12 @@ final class NavigationTagsTest extends TestCase
         self::assertSame([], NavigationTags::forRead($tags));
         self::assertSame([], NavigationTags::forInvalidation($tags));
     }
+
+    public function testMalformedEntriesDoNotPreventValidTagsFromBeingMapped(): void
+    {
+        $tags = [['navigation'], 3, null, new \stdClass(), 'navigation:menu:abc', 'navigation:menu:abc:site:2'];
+
+        self::assertSame(['lameco-nav:abc', 'lameco-nav:abc:2'], NavigationTags::forRead($tags));
+        self::assertSame(['lameco-nav:abc:2'], NavigationTags::forInvalidation($tags));
+    }
 }

@@ -25,6 +25,7 @@ use putyourlightson\blitz\drivers\generators\HttpGenerator;
 use putyourlightson\blitz\drivers\generators\LocalGenerator;
 use putyourlightson\blitz\models\SettingsModel;
 use putyourlightson\blitz\services\CacheRequestService;
+use ReflectionProperty;
 use Throwable;
 use verbb\navigation\events\NavigationCacheInvalidationEvent;
 use verbb\navigation\Navigation;
@@ -116,7 +117,10 @@ class Plugin extends BasePlugin
                 return;
             }
 
-            $tags = NavigationTags::forInvalidation($event->tags);
+            // A tags property Navigation left uninitialised would throw on read.
+            $tags = NavigationTags::forInvalidation(
+                (new ReflectionProperty($event, 'tags'))->isInitialized($event) ? $event->tags : [],
+            );
 
             // Blitz refreshes the collected tags at the end of this request, as it does for element changes.
             if ($tags !== []) {

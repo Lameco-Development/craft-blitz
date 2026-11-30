@@ -21,7 +21,10 @@ final class NavigationTags
      * Node, legacy (`navigation:nav:`) and source tags are left out: the menu tags already cover
      * every page that reads a menu.
      *
-     * @param string[] $navigationTags
+     * Entries that are not strings are skipped: the tags come from another plugin's events, and one
+     * bad entry must not stop the rest from being mapped.
+     *
+     * @param array<mixed> $navigationTags
      * @return list<string>
      */
     public static function forRead(array $navigationTags): array
@@ -29,6 +32,10 @@ final class NavigationTags
         $tags = [];
 
         foreach ($navigationTags as $tag) {
+            if (!is_string($tag)) {
+                continue;
+            }
+
             if ($tag === self::NAVIGATION_ROOT) {
                 $tags[] = self::ROOT;
             } elseif (preg_match(self::MENU_PATTERN, $tag, $match)) {
@@ -44,7 +51,7 @@ final class NavigationTags
      * changed, so a site tag wins over the menu-wide tag for the same menu; otherwise the whole menu
      * would be refreshed on every site.
      *
-     * @param string[] $navigationTags
+     * @param array<mixed> $navigationTags
      * @return list<string>
      */
     public static function forInvalidation(array $navigationTags): array
@@ -54,6 +61,10 @@ final class NavigationTags
         $sitesByMenu = [];
 
         foreach ($navigationTags as $tag) {
+            if (!is_string($tag)) {
+                continue;
+            }
+
             if ($tag === self::NAVIGATION_ROOT) {
                 $root = true;
             } elseif (preg_match(self::MENU_PATTERN, $tag, $match)) {

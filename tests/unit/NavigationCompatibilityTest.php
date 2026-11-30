@@ -3,9 +3,20 @@
 namespace lameco\blitz\tests\unit;
 
 use lameco\blitz\helpers\NavigationCompatibility;
+use lameco\blitz\tests\fixtures\navigationvariants\ByReferenceParameterNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\ChangedSignatureNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\DefaultParameterNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\FinalNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\NoEventConstantNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\NonEventInvalidationEvent;
+use lameco\blitz\tests\fixtures\navigationvariants\NullableParameterNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\ProtectedTagsInvalidationEvent;
+use lameco\blitz\tests\fixtures\navigationvariants\UntypedTagsInvalidationEvent;
+use lameco\blitz\tests\fixtures\navigationvariants\VariadicParameterNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\WrongReturnTypeNavigationCache;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use verbb\navigation\events\NavigationCacheInvalidationEvent;
 use verbb\navigation\services\NavigationCache;
 
 final class NavigationCompatibilityTest extends TestCase
@@ -20,22 +31,56 @@ final class NavigationCompatibilityTest extends TestCase
 
     public function testSupportedClassHasNoProblem(): void
     {
-        self::assertNull(NavigationCompatibility::problem(NavigationCache::class));
+        self::assertNull(NavigationCompatibility::problem(NavigationCache::class, NavigationCacheInvalidationEvent::class));
     }
 
-    public function testFinalClassIsRejected(): void
+    /**
+     * @return array<string, array{class-string, string}>
+     */
+    public static function incompatibleCaches(): array
     {
-        $problem = NavigationCompatibility::problem(FinalNavigationCache::class);
+        return [
+            'final class' => [FinalNavigationCache::class, 'final'],
+            'changed signature' => [ChangedSignatureNavigationCache::class, 'getCachedNodes'],
+            'nullable parameter' => [NullableParameterNavigationCache::class, 'getCachedNodes'],
+            'parameter with a default' => [DefaultParameterNavigationCache::class, 'getCachedNodes'],
+            'by-reference parameter' => [ByReferenceParameterNavigationCache::class, 'getCachedNodes'],
+            'variadic parameter' => [VariadicParameterNavigationCache::class, 'getCachedNodes'],
+            'wrong return type' => [WrongReturnTypeNavigationCache::class, 'buildTagsForQuery'],
+            'missing EVENT_INVALIDATE' => [NoEventConstantNavigationCache::class, 'EVENT_INVALIDATE'],
+        ];
+    }
+
+    #[DataProvider('incompatibleCaches')]
+    public function testIncompatibleCacheIsRejected(string $class, string $mentions): void
+    {
+        $problem = NavigationCompatibility::problem($class, NavigationCacheInvalidationEvent::class);
 
         self::assertNotNull($problem);
         self::assertNotSame(NavigationCompatibility::NOT_INSTALLED, $problem);
+        self::assertStringContainsString($mentions, $problem);
     }
 
-    public function testChangedSignatureIsRejected(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function incompatibleEvents(): array
     {
-        $problem = NavigationCompatibility::problem(ChangedSignatureNavigationCache::class);
+        return [
+            'missing class' => ['verbb\navigation\events\MissingInvalidationEvent'],
+            'not a Yii event' => [NonEventInvalidationEvent::class],
+            'protected tags' => [ProtectedTagsInvalidationEvent::class],
+            'untyped tags' => [UntypedTagsInvalidationEvent::class],
+        ];
+    }
+
+    #[DataProvider('incompatibleEvents')]
+    public function testIncompatibleInvalidationEventIsRejected(string $eventClass): void
+    {
+        $problem = NavigationCompatibility::problem(NavigationCache::class, $eventClass);
 
         self::assertNotNull($problem);
         self::assertNotSame(NavigationCompatibility::NOT_INSTALLED, $problem);
+        self::assertStringContainsString($eventClass, $problem);
     }
 }
