@@ -59,6 +59,48 @@ final class SettingsTransferTest extends TestCase
         self::assertFalse($new['removeProjectConfig']);
     }
 
+    public function testExistingRowStopsWithoutResolvingSections(): void
+    {
+        $plan = SettingsTransfer::plan(
+            ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => [['section' => '33', 'queryStringParams' => 'page']]],
+            rowExists: true,
+            incomingSchemaVersion: '2.0.0',
+            resolveSection: static fn(int $id) => self::fail('resolveSection must not be called when a row exists'),
+        );
+
+        self::assertFalse($plan['copy']);
+        self::assertSame(self::EMPTY_SETTINGS, $plan['settings']);
+        self::assertFalse($plan['nothingStored']);
+        self::assertSame([], $plan['unresolved']);
+        self::assertTrue($plan['removeProjectConfig']);
+    }
+
+    public function testMalformedRowsAreDroppedOrCoerced(): void
+    {
+        $plan = SettingsTransfer::plan(
+            ['sectionQueryStringParams' => [
+                ['section' => ['news'], 'queryStringParams' => 'a'],
+                ['queryStringParams' => 'b'],
+                'not a row',
+                ['section' => 'news:article', 'queryStringParams' => 5],
+                ['section' => 'news:overview', 'queryStringParams' => ['x']],
+                ['section' => 'news:list'],
+                ['section' => 33, 'queryStringParams' => 'page'],
+            ]],
+            rowExists: false,
+            incomingSchemaVersion: '2.0.0',
+            resolveSection: static fn(int $id) => $id === 33 ? ['handle' => 'blog', 'entryTypes' => ['post']] : null,
+        );
+
+        self::assertSame([
+            ['section' => 'news:article', 'queryStringParams' => '5'],
+            ['section' => 'news:overview', 'queryStringParams' => ''],
+            ['section' => 'news:list', 'queryStringParams' => ''],
+            ['section' => 'blog:post', 'queryStringParams' => 'page'],
+        ], $plan['settings']['sectionQueryStringParams']);
+        self::assertSame([], $plan['unresolved']);
+    }
+
     public function testNothingStoredCopiesEmptySettingsAndFlagsIt(): void
     {
         foreach ([null, [], self::EMPTY_SETTINGS] as $stored) {

@@ -27,11 +27,23 @@ final class SettingsTransfer
      */
     public static function plan(mixed $stored, bool $rowExists, string $incomingSchemaVersion, callable $resolveSection): array
     {
+        $removeProjectConfig = version_compare($incomingSchemaVersion, self::SCHEMA_VERSION, '<');
+
+        if ($rowExists) {
+            return [
+                'copy' => false,
+                'settings' => ['globalQueryStringParams' => '', 'sectionQueryStringParams' => []],
+                'nothingStored' => false,
+                'unresolved' => [],
+                'removeProjectConfig' => $removeProjectConfig,
+            ];
+        }
+
         $stored = is_array($stored) ? $stored : [];
         $global = $stored['globalQueryStringParams'] ?? '';
         $rows = $stored['sectionQueryStringParams'] ?? [];
 
-        $migrated = SectionRowMigration::migrate(is_array($rows) ? $rows : [], $resolveSection);
+        $migrated = SectionRowMigration::migrate(self::validRows(is_array($rows) ? $rows : []), $resolveSection);
 
         $settings = [
             'globalQueryStringParams' => is_string($global) ? $global : '',
@@ -39,11 +51,38 @@ final class SettingsTransfer
         ];
 
         return [
-            'copy' => !$rowExists,
+            'copy' => true,
             'settings' => $settings,
             'nothingStored' => $settings['globalQueryStringParams'] === '' && $settings['sectionQueryStringParams'] === [],
             'unresolved' => $migrated['unresolved'],
-            'removeProjectConfig' => version_compare($incomingSchemaVersion, self::SCHEMA_VERSION, '<'),
+            'removeProjectConfig' => $removeProjectConfig,
         ];
+    }
+
+    /**
+     * Drops rows without a usable section and makes queryStringParams a string, so hand-edited YAML
+     * cannot break the settings shape or trip SectionRowMigration's string cast.
+     *
+     * @param array<array-key, mixed> $rows
+     * @return list<array<array-key, mixed>>
+     */
+    private static function validRows(array $rows): array
+    {
+        $valid = [];
+
+        foreach ($rows as $row) {
+            if (!is_array($row) || !(is_string($row['section'] ?? null) || is_int($row['section'] ?? null))) {
+                continue;
+            }
+
+            $params = $row['queryStringParams'] ?? '';
+
+            $valid[] = [
+                'section' => (string)$row['section'],
+                'queryStringParams' => is_scalar($params) ? (string)$params : '',
+            ] + $row;
+        }
+
+        return $valid;
     }
 }
