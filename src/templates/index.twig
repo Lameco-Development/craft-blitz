@@ -34,7 +34,8 @@
         </ul>
     {% endif %}
 
-    {% if file.globalQueryStringParams|trim %}
+    {# Compared by length: Twig treats '0', a valid parameter name, as false. #}
+    {% if file.globalQueryStringParams|trim|length > 0 %}
         {{ _self.fileNote(tag('code', { text: file.globalQueryStringParams })) }}
     {% endif %}
 

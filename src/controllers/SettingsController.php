@@ -6,6 +6,7 @@ use Craft;
 use craft\web\Controller;
 use lameco\blitz\helpers\SettingsForm;
 use lameco\blitz\Plugin;
+use yii\db\Exception as DbException;
 use yii\web\Response;
 
 /**
@@ -35,15 +36,46 @@ class SettingsController extends Controller
             array_column($this->_sectionOptions(), 'value'),
         );
 
-        if ($form['errors'] !== [] || !Plugin::getInstance()->settingsStore->save($form['settings'])) {
+        if ($form['errors'] !== []) {
             $this->setFailFlash('Couldn’t save the settings.');
 
-            return $this->_render($form['settings'], $form['errors'], false);
+            return $this->_renderFailedSave($form['settings'], $form['errors']);
+        }
+
+        try {
+            Plugin::getInstance()->settingsStore->save($form['settings']);
+        } catch (DbException $exception) {
+            Craft::error('Could not save the Blitz query string exclusions: ' . $exception->getMessage(), __METHOD__);
+            $this->setFailFlash('Couldn’t save the settings. If the plugin was just updated, run `php craft up` first.');
+
+            return $this->_renderFailedSave($form['settings'], []);
         }
 
         $this->setSuccessFlash('Settings saved. Pages already cached with a newly excluded parameter stay cached until the Blitz cache is cleared or refreshed.');
 
         return $this->redirectToPostedUrl();
+    }
+
+    /**
+     * Shows the posted values again, cleaned of anything that may not be rendered, with the stored
+     * row's real state, since nothing was saved.
+     *
+     * @param array<array-key, mixed> $posted
+     * @param list<string> $errors
+     */
+    private function _renderFailedSave(array $posted, array $errors): Response
+    {
+        $store = Plugin::getInstance()->settingsStore;
+
+        try {
+            $store->load();
+            $unreadable = $store->isUnreadable();
+        } catch (DbException) {
+            // The fail flash already reports the database problem that stopped the save.
+            $unreadable = false;
+        }
+
+        return $this->_render($posted, $errors, $unreadable);
     }
 
     /**
@@ -55,7 +87,10 @@ class SettingsController extends Controller
         return $this->renderTemplate('_craft-blitz/index', [
             'stored' => $stored,
             'file' => Plugin::getInstance()->fileSettings(),
-            'sectionOptions' => $this->_sectionOptions(),
+            'sectionOptions' => SettingsForm::selectOptions(
+                $this->_sectionOptions(),
+                is_array($stored['sectionQueryStringParams'] ?? null) ? $stored['sectionQueryStringParams'] : [],
+            ),
             'errors' => $errors,
             'unreadable' => $unreadable,
         ]);

@@ -42,16 +42,69 @@ final class SettingsFormTest extends TestCase
         self::assertSame([], $result['settings']['sectionQueryStringParams']);
     }
 
-    public function testRejectsSectionsTheSelectDoesNotOffer(): void
+    public function testKeepsAStaleSectionAsAnErrorInsteadOfRetargetingIt(): void
+    {
+        $result = SettingsForm::clean('q', [
+            '3' => ['section' => 'gone:type', 'queryStringParams' => 'page'],
+            '4' => ['section' => 'news:article', 'queryStringParams' => 'tag'],
+        ], self::OPTIONS);
+
+        self::assertCount(1, $result['errors']);
+        self::assertStringContainsString('gone:type', $result['errors'][0]);
+        self::assertSame(
+            ['section' => 'gone:type', 'queryStringParams' => 'page'],
+            $result['settings']['sectionQueryStringParams'][0],
+        );
+    }
+
+    public function testRowWithoutAValidSectionIsAnError(): void
     {
         $result = SettingsForm::clean('', [
-            'new1' => ['section' => 'gone:type', 'queryStringParams' => 'page'],
-            'new2' => ['queryStringParams' => 'sort'],
+            'new1' => ['queryStringParams' => 'sort'],
+            'new2' => ['section' => '"><script>', 'queryStringParams' => 'tab'],
         ], self::OPTIONS);
 
         self::assertCount(2, $result['errors']);
-        self::assertStringContainsString('gone:type', $result['errors'][0]);
-        self::assertStringContainsString('sort', $result['errors'][1]);
+        self::assertSame('', $result['settings']['sectionQueryStringParams'][0]['section']);
+        self::assertSame('', $result['settings']['sectionQueryStringParams'][1]['section']);
+    }
+
+    public function testAcceptsTheCharactersAQueryKeyCanHave(): void
+    {
+        $result = SettingsForm::clean('filters[], utm.source,a-b_0', [
+            'new1' => ['section' => 'news:article', 'queryStringParams' => 'f[color][]'],
+        ], self::OPTIONS);
+
+        self::assertSame([], $result['errors']);
+        self::assertSame('filters[],utm.source,a-b_0', $result['settings']['globalQueryStringParams']);
+        self::assertSame('f[color][]', $result['settings']['sectionQueryStringParams'][0]['queryStringParams']);
+    }
+
+    public function testRejectsOtherCharactersAndDropsThemFromTheRerender(): void
+    {
+        $result = SettingsForm::clean('q,</textarea><script>', [
+            'new1' => ['section' => 'news:article', 'queryStringParams' => 'tag,a b,x"y'],
+        ], self::OPTIONS);
+
+        self::assertCount(2, $result['errors']);
+        self::assertStringNotContainsString('<', implode(' ', $result['errors']));
+        self::assertSame('q', $result['settings']['globalQueryStringParams']);
+        self::assertSame('tag', $result['settings']['sectionQueryStringParams'][0]['queryStringParams']);
+    }
+
+    public function testSelectKeepsMissingSections(): void
+    {
+        $options = [['label' => 'News', 'value' => 'news:article']];
+
+        self::assertSame(
+            [...$options, ['label' => 'gone:type (missing)', 'value' => 'gone:type']],
+            SettingsForm::selectOptions($options, [
+                ['section' => 'news:article', 'queryStringParams' => 'a'],
+                ['section' => 'gone:type', 'queryStringParams' => 'b'],
+                ['section' => 'gone:type', 'queryStringParams' => 'c'],
+                ['section' => '', 'queryStringParams' => 'd'],
+            ]),
+        );
     }
 
     public function testMissingFieldsGiveEmptySettings(): void
