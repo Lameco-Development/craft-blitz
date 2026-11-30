@@ -54,4 +54,33 @@ final class NavigationTagsTest extends TestCase
     {
         self::assertSame([], NavigationTags::forInvalidation(['navigation:section:x', 'navigation:node:3']));
     }
+
+    public function testRootAndMenuTagsTogetherRefreshBoth(): void
+    {
+        self::assertSame(
+            ['lameco-nav', 'lameco-nav:abc'],
+            NavigationTags::forInvalidation(['navigation:menu:abc', 'navigation']),
+        );
+    }
+
+    public function testSiteTagWithoutMenuWideTagRefreshesThatSite(): void
+    {
+        self::assertSame(['lameco-nav:abc:2'], NavigationTags::forInvalidation(['navigation:menu:abc:site:2']));
+    }
+
+    public function testTwoSiteTagsForOneMenuRefreshBothSites(): void
+    {
+        self::assertSame(
+            ['lameco-nav:abc:2', 'lameco-nav:abc:3'],
+            NavigationTags::forInvalidation(['navigation:menu:abc', 'navigation:menu:abc:site:2', 'navigation:menu:abc:site:3']),
+        );
+    }
+
+    public function testTagsWithATrailingNewlineAreIgnored(): void
+    {
+        $tags = ["navigation\n", "navigation:menu:abc\n", "navigation:menu:abc:site:2\n"];
+
+        self::assertSame([], NavigationTags::forRead($tags));
+        self::assertSame([], NavigationTags::forInvalidation($tags));
+    }
 }

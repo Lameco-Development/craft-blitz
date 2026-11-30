@@ -37,4 +37,24 @@ final class CacheTagsTest extends TestCase
 
         self::assertSame(['lameco-t:x', 'lameco-nav'], $options->tags);
     }
+
+    public function testAddingToArrayTagsAppendsAndSkipsDuplicates(): void
+    {
+        $options = new CacheOptionsModel();
+        $options->tags = ['a'];
+
+        CacheTags::addTo($options, 'a', 'b');
+
+        self::assertSame(['a', 'b'], $options->tags);
+    }
+
+    public function testStringTagsAreTrimmedWithoutEmptyEntries(): void
+    {
+        $options = new CacheOptionsModel();
+        $options->tags = ' lameco-t:x, , ';
+
+        CacheTags::addTo($options, 'lameco-nav');
+
+        self::assertSame(['lameco-t:x', 'lameco-nav'], $options->tags);
+    }
 }

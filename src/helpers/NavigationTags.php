@@ -13,7 +13,9 @@ final class NavigationTags
     public const ROOT = 'lameco-nav';
 
     private const NAVIGATION_ROOT = 'navigation';
-    private const MENU_PATTERN = '/^navigation:menu:([^:]+)(?::site:(\d+))?$/';
+    // \z, not $, which also matches before a trailing newline; a uid with whitespace or a comma
+    // would not survive as a Blitz tag, which Blitz splits on commas.
+    private const MENU_PATTERN = '/^navigation:menu:([^:\s,]+)(?::site:(\d+))?\z/';
 
     /**
      * Node, legacy (`navigation:nav:`) and source tags are left out: the menu tags already cover
