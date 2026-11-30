@@ -57,7 +57,7 @@ final class SectionRowMigrationTest extends TestCase
 
     public function testRowsAreReindexedAsAList(): void
     {
-        // Project config can store the rows with explicit keys (fivoor: 0:, 1:, …).
+        // Project config can store the rows with explicit integer keys (0:, 1:, …).
         $result = SectionRowMigration::migrate([5 => ['section' => 'news:overview', 'queryStringParams' => 'page']], self::resolver());
 
         self::assertSame([0], array_keys($result['rows']));

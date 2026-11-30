@@ -5,6 +5,7 @@ namespace lameco\blitz\migrations;
 use Craft;
 use craft\db\Migration;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
+use lameco\blitz\helpers\SectionLookup;
 use lameco\blitz\helpers\SectionRowMigration;
 
 /**
@@ -31,17 +32,9 @@ class m261112_000000_section_handle_rows extends Migration
             return true;
         }
 
-        $entries = Craft::$app->getEntries();
         $result = SectionRowMigration::migrate(
             ProjectConfigHelper::unpackAssociativeArrays($rows),
-            static function(int $sectionId) use ($entries): ?array {
-                $section = $entries->getSectionById($sectionId);
-
-                return $section === null ? null : [
-                    'handle' => $section->handle,
-                    'entryTypes' => array_map(fn($entryType) => $entryType->handle, $section->getEntryTypes()),
-                ];
-            },
+            SectionLookup::resolver(),
         );
 
         foreach ($result['unresolved'] as $sectionId) {
