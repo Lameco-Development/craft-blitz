@@ -117,10 +117,10 @@ class Plugin extends BasePlugin
                 return;
             }
 
-            // A tags property Navigation left uninitialised would throw on read.
-            $tags = NavigationTags::forInvalidation(
-                (new ReflectionProperty($event, 'tags'))->isInitialized($event) ? $event->tags : [],
-            );
+            // A tags property Navigation left uninitialised would throw on read, and anything other than
+            // an array would throw in the mapping.
+            $navigationTags = (new ReflectionProperty($event, 'tags'))->isInitialized($event) ? $event->tags : null;
+            $tags = NavigationTags::forInvalidation(is_array($navigationTags) ? $navigationTags : []);
 
             // Blitz refreshes the collected tags at the end of this request, as it does for element changes.
             if ($tags !== []) {

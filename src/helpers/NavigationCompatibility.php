@@ -99,16 +99,23 @@ final class NavigationCompatibility
 
         $reflection = new ReflectionClass($eventClass);
         $tags = $reflection->hasProperty('tags') ? $reflection->getProperty('tags') : null;
-        $type = $tags?->getType();
 
-        if (
-            !$tags instanceof ReflectionProperty
-            || !$tags->isPublic()
-            || $tags->isStatic()
-            || !$type instanceof ReflectionNamedType
-            || $type->getName() !== 'array'
-        ) {
-            return "$eventClass no longer has a public array \$tags property.";
+        if (!$tags instanceof ReflectionProperty) {
+            return "$eventClass no longer has a \$tags property.";
+        }
+
+        if (!$tags->isPublic() || $tags->isStatic()) {
+            return "$eventClass::\$tags is no longer public.";
+        }
+
+        $type = $tags->getType();
+
+        if (!$type instanceof ReflectionNamedType || $type->getName() !== 'array') {
+            return "$eventClass::\$tags is no longer typed array.";
+        }
+
+        if ($type->allowsNull()) {
+            return "$eventClass::\$tags may now be null.";
         }
 
         return null;

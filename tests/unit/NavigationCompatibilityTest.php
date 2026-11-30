@@ -10,6 +10,7 @@ use lameco\blitz\tests\fixtures\navigationvariants\FinalNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\NoEventConstantNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\NonEventInvalidationEvent;
 use lameco\blitz\tests\fixtures\navigationvariants\NullableParameterNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\NullableTagsInvalidationEvent;
 use lameco\blitz\tests\fixtures\navigationvariants\ProtectedTagsInvalidationEvent;
 use lameco\blitz\tests\fixtures\navigationvariants\UntypedTagsInvalidationEvent;
 use lameco\blitz\tests\fixtures\navigationvariants\VariadicParameterNavigationCache;
@@ -62,25 +63,27 @@ final class NavigationCompatibilityTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{string, string}>
      */
     public static function incompatibleEvents(): array
     {
         return [
-            'missing class' => ['verbb\navigation\events\MissingInvalidationEvent'],
-            'not a Yii event' => [NonEventInvalidationEvent::class],
-            'protected tags' => [ProtectedTagsInvalidationEvent::class],
-            'untyped tags' => [UntypedTagsInvalidationEvent::class],
+            'missing class' => ['verbb\navigation\events\MissingInvalidationEvent', 'no longer exists'],
+            'not a Yii event' => [NonEventInvalidationEvent::class, 'no longer a Yii event'],
+            'protected tags' => [ProtectedTagsInvalidationEvent::class, '$tags is no longer public'],
+            'untyped tags' => [UntypedTagsInvalidationEvent::class, '$tags is no longer typed array'],
+            'nullable tags' => [NullableTagsInvalidationEvent::class, '$tags may now be null'],
         ];
     }
 
     #[DataProvider('incompatibleEvents')]
-    public function testIncompatibleInvalidationEventIsRejected(string $eventClass): void
+    public function testIncompatibleInvalidationEventIsRejected(string $eventClass, string $reason): void
     {
         $problem = NavigationCompatibility::problem(NavigationCache::class, $eventClass);
 
         self::assertNotNull($problem);
         self::assertNotSame(NavigationCompatibility::NOT_INSTALLED, $problem);
         self::assertStringContainsString($eventClass, $problem);
+        self::assertStringContainsString($reason, $problem);
     }
 }
