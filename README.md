@@ -112,8 +112,9 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
 - **From 6.1.x or earlier:** the query string exclusions move from project config to the database, so each environment keeps its own values. Before upgrading:
 
   - Each environment must run plugin migrations before `php craft project-config/apply`. `php craft up` and Deployer's stock Craft recipe do.
-  - Enable the plugin on every environment. Craft skips the migrations of a disabled plugin; its values are then lost when project config is applied, so re-enter them in the CP after enabling it.
+  - Enable the plugin on every environment, in an earlier deploy: where admin changes are off, enabling it comes through project config, which a deploy applies after the migrations, so the same deploy would still skip them. Craft skips the migrations of a disabled plugin; its values are then lost when project config is applied, so re-enter them in the CP after enabling it.
   - On your own machine, make sure project config has no pending changes. Otherwise `php craft up` doesn't write the YAML, and `project-config/apply` later fails on the schema version.
+  - Check that each environment takes a database backup before the migration. `php craft up` takes one when `backupOnUpdate` is on (the default); if the deploy doesn't, take one separately.
 
   Then:
 
@@ -121,6 +122,6 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
   2. Deploy. On each environment the migration copies that environment's own stored values into its database, before the committed YAML removes them from project config.
   3. From then on, change the exclusions in the CP on each environment (see [Query string exclusions](#query-string-exclusions)).
 
-  `config/_craft-blitz.php` used to replace the CP values; now both apply. A project whose file shadowed its CP values gets both lists, which can only add exclusions: at worst a page is rendered instead of served from the cache. The values themselves don't change, so this upgrade needs no cache clear.
+  `config/_craft-blitz.php` used to replace the CP values; now both apply. A project whose file shadowed its CP values gets both lists, which can only add exclusions: at worst a page is rendered instead of served from the cache. When the effective exclusions don't change, this upgrade needs no cache clear. If the config file used to override CP values, [clear the Blitz cache](#clearing-the-cache) once after upgrading: a page rendered with a parameter that only the CP listed may already be cached under the plain URL, and it stays there otherwise.
 
-  The migration can't be reverted. The previous release reads the values from project config, which no longer holds them, so rolling back only the code leaves the exclusions empty. Going back means restoring the database backup `php craft up` takes before migrating, together with the previous release.
+  The migration can't be reverted. The previous release reads the values from project config, which no longer holds them, so rolling back only the code leaves the exclusions empty. Going back means restoring the database backup taken before migrating (see above), together with the previous release.
