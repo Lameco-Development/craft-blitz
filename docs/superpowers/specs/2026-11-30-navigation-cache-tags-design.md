@@ -83,7 +83,9 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
   `Craft::warning()` naming the reason when Navigation 4.1+ is present but the hook point changed
   (including the service class missing) (that is the only signal a
   breaking Navigation update gives; see Tests).
-- `Navigation::$plugin->set('navigationCache', TaggingNavigationCache::class)`; the class-level
+- On the plugin instance Craft loaded (`getPlugins()->getPlugin('navigation')`), only when it
+  `has('navigationCache')` and the definition is still the stock `NavigationCache` class (otherwise
+  `Craft::warning()` and leave it alone): `set('navigationCache', TaggingNavigationCache::class)`; the class-level
   `EVENT_INVALIDATE` handler still fires for the subclass.
 - Refresh only while Blitz caching is on and Blitz's `refreshCacheEnabled` is on; collect through
   `refreshCacheTags()` and leave the refresh to Blitz at the end of the request, as Blitz does for

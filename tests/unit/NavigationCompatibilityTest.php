@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use verbb\navigation\events\NavigationCacheInvalidationEvent;
 use verbb\navigation\services\NavigationCache;
+use yii\di\ServiceLocator;
 
 final class NavigationCompatibilityTest extends TestCase
 {
@@ -48,6 +49,60 @@ final class NavigationCompatibilityTest extends TestCase
     public function testTreeCacheIsExpectedFrom41(string $version, bool $expected): void
     {
         self::assertSame($expected, NavigationCompatibility::hasTreeCache($version));
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function stockDefinitions(): array
+    {
+        return [
+            'class name' => [NavigationCache::class],
+            'class name with a leading backslash' => ['\\' . NavigationCache::class],
+            'config with only the class' => [['class' => NavigationCache::class]],
+        ];
+    }
+
+    #[DataProvider('stockDefinitions')]
+    public function testStockComponentCanBeReplaced(mixed $definition): void
+    {
+        $plugin = new ServiceLocator();
+        $plugin->set('navigationCache', $definition);
+
+        self::assertNull(NavigationCompatibility::componentProblem($plugin, NavigationCache::class));
+    }
+
+    public function testMissingComponentIsNotReplaced(): void
+    {
+        $problem = NavigationCompatibility::componentProblem(new ServiceLocator(), NavigationCache::class);
+
+        self::assertNotNull($problem);
+        self::assertStringContainsString('navigationCache', $problem);
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function customisedDefinitions(): array
+    {
+        return [
+            'another class' => [FinalNavigationCache::class],
+            'extra config' => [['class' => NavigationCache::class, 'enabled' => false]],
+            'an instance' => [new NavigationCache()],
+            'a factory' => [static fn() => new NavigationCache()],
+        ];
+    }
+
+    #[DataProvider('customisedDefinitions')]
+    public function testCustomisedComponentIsNotReplaced(mixed $definition): void
+    {
+        $plugin = new ServiceLocator();
+        $plugin->set('navigationCache', $definition);
+
+        $problem = NavigationCompatibility::componentProblem($plugin, NavigationCache::class);
+
+        self::assertNotNull($problem);
+        self::assertStringContainsString('navigationCache', $problem);
     }
 
     public function testSupportedClassHasNoProblem(): void

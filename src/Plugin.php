@@ -28,7 +28,6 @@ use putyourlightson\blitz\services\CacheRequestService;
 use ReflectionProperty;
 use Throwable;
 use verbb\navigation\events\NavigationCacheInvalidationEvent;
-use verbb\navigation\Navigation;
 use verbb\navigation\services\NavigationCache;
 use yii\base\Event as YiiEvent;
 
@@ -115,7 +114,18 @@ class Plugin extends BasePlugin
             return;
         }
 
-        Navigation::$plugin->set('navigationCache', TaggingNavigationCache::class);
+        // The plugin Craft loaded, not Navigation::$plugin: that is the instance whose components render menus.
+        $navigation = Craft::$app->getPlugins()->getPlugin('navigation');
+        $problem = $navigation instanceof BasePlugin
+            ? NavigationCompatibility::componentProblem($navigation, NavigationCache::class)
+            : 'Craft has no loaded Navigation plugin instance.';
+
+        if ($problem !== null) {
+            Craft::warning('Navigation menus are not tagged in the Blitz cache: ' . $problem, __METHOD__);
+            return;
+        }
+
+        $navigation->set('navigationCache', TaggingNavigationCache::class);
 
         Event::on(NavigationCache::class, NavigationCache::EVENT_INVALIDATE, function(YiiEvent $event) {
             $settings = Blitz::$plugin->settings;

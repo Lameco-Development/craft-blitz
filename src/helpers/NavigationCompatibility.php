@@ -6,6 +6,7 @@ use ReflectionClass;
 use ReflectionNamedType;
 use ReflectionProperty;
 use yii\base\Event;
+use yii\di\ServiceLocator;
 
 /**
  * Checks that Navigation's tree cache service can still be replaced by TaggingNavigationCache, and that
@@ -18,6 +19,8 @@ final class NavigationCompatibility
     public const NOT_INSTALLED = 'Navigation 4.1 or later is not installed.';
 
     private const TREE_CACHE_VERSION = '4.1.0';
+
+    private const COMPONENT = 'navigationCache';
 
     public const INVALIDATION_EVENT = 'verbb\navigation\events\NavigationCacheInvalidationEvent';
 
@@ -39,6 +42,29 @@ final class NavigationCompatibility
     public static function hasTreeCache(string $version): bool
     {
         return version_compare($version, self::TREE_CACHE_VERSION, '>=');
+    }
+
+    /**
+     * Whether Navigation's `navigationCache` component is still its stock service, so replacing it with
+     * TaggingNavigationCache discards nothing: a project or another plugin may already have swapped it.
+     */
+    public static function componentProblem(ServiceLocator $plugin, string $stockClass): ?string
+    {
+        if (!$plugin->has(self::COMPONENT)) {
+            return 'Navigation no longer has a ' . self::COMPONENT . ' component.';
+        }
+
+        $definition = $plugin->getComponents()[self::COMPONENT] ?? null;
+
+        if (is_array($definition) && array_keys($definition) === ['class']) {
+            $definition = $definition['class'];
+        }
+
+        if (!is_string($definition) || ltrim($definition, '\\') !== ltrim($stockClass, '\\')) {
+            return "Navigation's " . self::COMPONENT . " component is no longer $stockClass; it has been replaced or configured elsewhere.";
+        }
+
+        return null;
     }
 
     public static function problem(string $class, string $eventClass = self::INVALIDATION_EVENT): ?string
