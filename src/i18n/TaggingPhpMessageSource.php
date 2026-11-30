@@ -3,6 +3,7 @@
 namespace lameco\blitz\i18n;
 
 use craft\i18n\PhpMessageSource;
+use lameco\blitz\helpers\CacheTags;
 use lameco\blitz\helpers\TranslationTags;
 use putyourlightson\blitz\Blitz;
 
@@ -18,7 +19,7 @@ class TaggingPhpMessageSource extends PhpMessageSource
         // Tags only end up in the cache when Blitz saves this request's output; on any other request
         // they are discarded with the cache options.
         if (isset(Blitz::$plugin)) {
-            TranslationTags::addTo(
+            CacheTags::addTo(
                 Blitz::$plugin->generateCache->options,
                 TranslationTags::tag((string)$language, (string)$category, (string)$message),
             );

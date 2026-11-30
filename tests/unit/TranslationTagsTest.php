@@ -4,7 +4,6 @@ namespace lameco\blitz\tests\unit;
 
 use lameco\blitz\helpers\TranslationTags;
 use PHPUnit\Framework\TestCase;
-use putyourlightson\blitz\models\CacheOptionsModel;
 
 final class TranslationTagsTest extends TestCase
 {
@@ -27,26 +26,6 @@ final class TranslationTagsTest extends TestCase
         ];
 
         self::assertCount(4, array_unique($tags));
-    }
-
-    public function testAddingATagToCacheOptionsKeepsItOnce(): void
-    {
-        $options = new CacheOptionsModel();
-        $options->tags = 'home';
-
-        TranslationTags::addTo($options, 'lameco-t:1');
-        TranslationTags::addTo($options, 'lameco-t:1');
-
-        self::assertSame(['home', 'lameco-t:1'], $options->tags);
-    }
-
-    public function testAddingToEmptyCacheOptionsAddsNoEmptyTag(): void
-    {
-        $options = new CacheOptionsModel();
-
-        TranslationTags::addTo($options, 'lameco-t:1');
-
-        self::assertSame(['lameco-t:1'], $options->tags);
     }
 
     public function testChangedMessagesAreNewChangedOrRemovedTranslations(): void

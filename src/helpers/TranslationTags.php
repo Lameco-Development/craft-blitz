@@ -2,8 +2,6 @@
 
 namespace lameco\blitz\helpers;
 
-use putyourlightson\blitz\models\CacheOptionsModel;
-
 /**
  * Blitz cache tags for static translations, as Blitz's maintainer recommends for content Blitz cannot
  * track itself (putyourlightson/craft-blitz#649): each cached page is tagged with the translations it
@@ -19,18 +17,6 @@ final class TranslationTags
     public static function tag(string $language, string $category, string $message): string
     {
         return self::PREFIX . md5($language . "\0" . $category . "\0" . $message);
-    }
-
-    public static function addTo(CacheOptionsModel $options, string $tag): void
-    {
-        $tags = is_array($options->tags)
-            ? $options->tags
-            : array_filter(array_map('trim', explode(',', $options->tags)), fn(string $tag) => $tag !== '');
-
-        if (!in_array($tag, $tags, true)) {
-            $tags[] = $tag;
-            $options->tags = array_values($tags);
-        }
     }
 
     /**

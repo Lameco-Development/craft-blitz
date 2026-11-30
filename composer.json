@@ -22,7 +22,8 @@
     "autoload-dev": {
         "psr-4": {
             "lameco\\blitz\\tests\\": "tests/",
-            "enupal\\translate\\jobs\\": "tests/fixtures/enupal/"
+            "enupal\\translate\\jobs\\": "tests/fixtures/enupal/",
+            "verbb\\navigation\\": "tests/fixtures/navigation/"
         }
     },
     "authors": [
