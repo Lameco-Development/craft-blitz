@@ -48,6 +48,26 @@ This needs a queue runner, and only happens while Blitz caching is enabled (`BLI
 
 Pages cached before 6.1.0 carry no translation tags, so [clear the Blitz cache](#clearing-the-cache) once after updating.
 
+## Navigation menus
+
+With [Navigation](https://plugins.craftcms.com/navigation) 4.1 or later installed, a menu change expires the cached pages and `craft.blitz.includeCached()` fragments that show that menu, at any level. When Navigation 4.1 serves a menu from its own cache, it doesn't query the menu's nodes, so Blitz can't link that menu to the pages that render it and keeps showing the old one.
+
+- While Blitz caches a page or fragment, the plugin tags it with every menu it reads from Navigation's cache, next to its translation tags.
+- When Navigation clears a menu from its cache, the plugin expires the pages tagged with that menu. For a menu whose nodes don't propagate across sites, that's only the site it changed on. For any other menu (Navigation's default propagates to all sites), it's every site, since deleting or moving a node or publishing the menu builder changes the menu on all of them while Navigation only names one. A change to all menus expires every page that shows one.
+- Pages that work out the active node (`craft.navigation.getActiveNode()`) are tagged as well when the menu query behind it is one Navigation caches (a menu given by handle or id, without options such as `withMenu` that bypass its cache): a menu change then also expires those pages.
+- Dynamic nodes are left to Blitz: Navigation queries their entries, categories or assets directly, which Blitz tracks itself.
+
+The expiry only happens while Blitz caching is enabled (`BLITZ_ENABLED`) and Blitz's `refreshCacheEnabled` setting is on (its default; it lives in `config/blitz.php`). As with translations, the first visit to an expired page still gets the old menu. No template or module code is needed.
+
+When the plugin can't tag menus, it says so in Craft's log under `lameco\blitz\Plugin::_tagNavigationMenus` and leaves Navigation alone:
+
+- If Navigation is missing, disabled or older than 4.1, there's nothing to tag and it logs at info level: "Navigation is not installed or disabled, so menus are not tagged in the Blitz cache." or "Navigation menus are not tagged in the Blitz cache: Navigation 4.1 or later is not installed." Craft's default log target drops info messages outside dev mode.
+- If Navigation is 4.1 or later but a Navigation update removed or changed the cache service the plugin hooks into, or the service has already been replaced or configured elsewhere (by the project or another plugin), it logs at warning level: "Navigation menus are not tagged in the Blitz cache:" followed by the reason.
+
+While the integration is off, Blitz's own tracking and [clearing the cache](#clearing-the-cache) still work as before. Only menu changes Blitz can't see itself, those served from Navigation's cache, can then stay stale until the plugin is updated.
+
+Pages cached before this release carry no menu tags, so [clear the Blitz cache](#clearing-the-cache) once after updating.
+
 ## Query string exclusions
 
 Because every URL with a query string is cached as the same page, a parameter that changes the output has to be listed, or its render ends up in the cache under the plain URL for every visitor. A listed parameter makes the request bypass the cache whenever it is present, whatever its value (`?q=0`, `?q=` and `?q` included). Blitz neither serves such a request from the cache nor stores it.
@@ -85,7 +105,8 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
 
 ## Upgrading
 
-- **From 1.x:** require `^6.0`, run `php craft up`, then [clear the Blitz cache](#clearing-the-cache), since pages cached under the old rules stay in the cache otherwise.
+- **From an earlier 6.x release:** on sites with Navigation 4.1 or later, [clear the Blitz cache](#clearing-the-cache) once after updating, so that pages and fragments cached before this release get the [menu tags](#navigation-menus). A project that tags its menus itself (an `EVENT_INVALIDATE` handler plus tags in the templates) can drop that code.
+- **From 1.x:** require `^6.0`, run `php craft up`, then [clear the Blitz cache](#clearing-the-cache), since pages cached under the old rules stay in the cache otherwise. Then follow **From an earlier 6.x release** above.
 
   The forced generator and storage settings now take effect; before 6.0.0 Blitz had already built those components when the plugin set them. Cached pages also get a gzipped copy, which Craft serves to browsers that accept it, and `BLITZ_GENERATOR` now picks the generator. Check that no server's `.env` says `BLITZ_GENERATOR=LOCAL` before deploying.
 - **From 5.0.x:** all of the above. The migration converts the 5.0.x rows, which stored a section ID, into one row per entry type of that section, and logs a warning for rows whose section no longer exists. Run the migration in the environment where project config is edited and commit the YAML; other environments pick it up when project config is applied.
