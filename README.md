@@ -55,7 +55,23 @@ Because every URL with a query string is cached as the same page, a parameter th
 - **Global query string params**: a comma-separated list that applies to every page, for example `q,page`.
 - **Per section and entry type**: rows of a section/entry type and its comma-separated parameters.
 
-Write array parameters with or without brackets: `filters[]` matches `?filters[]=1` and `?filters[0]=1`. Both settings can also be set in `config/_craft-blitz.php`, which then overrides the CP.
+Write array parameters with or without brackets: `filters[]` matches `?filters[]=1` and `?filters[0]=1`. A parameter name may only contain letters, digits and `_ . - [ ]`.
+
+Both settings live on the **Laméco Blitz** page in the CP sidebar, separately on each environment. Only admins see it, and it also works where admin changes are off. The values are stored in the database, not in project config, so they don't travel through git: change them in the CP on each environment. A database copied from production brings production's values along.
+
+Parameters a template reads from the URL belong with the code: put them in `config/_craft-blitz.php`. The file and the CP add up: the file's global list is joined with the CP's, and its rows apply next to the CP's rows. The CP page lists the file's values as always applied and saves only its own part.
+
+```php
+<?php
+
+return [
+    'globalQueryStringParams' => 'q,page',
+];
+```
+
+A row whose section or entry type no longer exists shows as "(missing)"; change or delete it before the page can be saved. If the stored settings can't be read, the page says so, and no page is cached until the form is saved again.
+
+After adding a parameter, [clear the Blitz cache](#clearing-the-cache) or refresh the pages already cached with it; until then those pages stay in the cache.
 
 Which parameters to list:
 
@@ -93,3 +109,18 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
   A listed parameter now means something else. In 5.0.x it cached each value as its own page, so every `?query=…` and every filter combination got its own cache entry. Now a request carrying it skips the cache: search results and filtered views are always rendered by Craft, and only the plain URL is cached.
 
   The migration can't be reverted. Going back to 5.0.x means restoring the database backup `php craft up` takes before migrating (`backupOnUpdate`, on by default; check that it exists before upgrading) and reverting the commit with the converted project config, together with the previous release. Craft won't apply project config whose schema version doesn't match the installed plugin.
+- **From 6.1.x or earlier:** the query string exclusions move from project config to the database, so each environment keeps its own values. Before upgrading:
+
+  - Each environment must run plugin migrations before `php craft project-config/apply`. `php craft up` and Deployer's stock Craft recipe do.
+  - Enable the plugin on every environment. Craft skips the migrations of a disabled plugin; its values are then lost when project config is applied, so re-enter them in the CP after enabling it.
+  - On your own machine, make sure project config has no pending changes. Otherwise `php craft up` doesn't write the YAML, and `project-config/apply` later fails on the schema version.
+
+  Then:
+
+  1. Run `composer update lameco/craft-blitz` and `php craft up` locally. Check that the Laméco Blitz CP page shows the expected values, then commit `composer.lock` and the project config YAML, which no longer holds the settings.
+  2. Deploy. On each environment the migration copies that environment's own stored values into its database, before the committed YAML removes them from project config.
+  3. From then on, change the exclusions in the CP on each environment (see [Query string exclusions](#query-string-exclusions)).
+
+  `config/_craft-blitz.php` used to replace the CP values; now both apply. A project whose file shadowed its CP values gets both lists, which can only add exclusions: at worst a page is rendered instead of served from the cache. The values themselves don't change, so this upgrade needs no cache clear.
+
+  The migration can't be reverted. The previous release reads the values from project config, which no longer holds them, so rolling back only the code leaves the exclusions empty. Going back means restoring the database backup `php craft up` takes before migrating, together with the previous release.
