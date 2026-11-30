@@ -66,7 +66,12 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 - Invalidating: per menu uid in the event's tags, refresh `lameco-nav:<uid>:<id>` when a site tag for
   that uid is present, otherwise `lameco-nav:<uid>`; refresh `lameco-nav` when the root tag is present.
   Navigation always sends the menu-wide tag along with a site-specific one (`invalidateNode()`,
-  `invalidateMenuSite()`), so the site tag wins. Node, legacy (`LEGACY_MENU_TAG_PREFIX`) and source
+  `invalidateMenuSite()`), so the site tag wins, but only for menus whose `propagationMethod` is
+  `none`. For any other menu (Navigation's default is `all`) Navigation also sends a single site tag
+  for changes that reach every site (node delete, structure move, builder publish), so the whole
+  menu is refreshed; a deleted or unknown menu is refreshed whole too. The handler reads the
+  site-isolated uids from `getMenus()->getAllMenus()` (`MenuSettings::$uid`, `$propagationMethod`)
+  and falls back to "refresh whole" if that fails. Node, legacy (`LEGACY_MENU_TAG_PREFIX`) and source
   tags are ignored. Using uids, not handles, keeps a renamed or deleted menu working.
 - The mapping both ways is pure string work in a helper, unit-tested without Navigation.
 
@@ -96,8 +101,8 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 
 ## Tests
 
-- Unit (no Craft, no database): the read mapping, the invalidation mapping (site wins over menu-wide,
-  root, mixed batch with two menus, unknown tags ignored), and that adding tags never creates duplicates
+- Unit (no Craft, no database): the read mapping, the invalidation mapping (site wins over menu-wide for a
+  site-isolated menu, whole menu for a propagated or unknown one, root, mixed batch with two menus, unknown tags ignored), and that adding tags never creates duplicates
   next to translation tags.
 - No `verbb/navigation` dev dependency, following the Enupal Translate pattern
   (`tests/fixtures/enupal/`, `autoload-dev`): stand-in classes in `tests/fixtures/navigation/` carry

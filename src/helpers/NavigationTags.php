@@ -13,6 +13,8 @@ final class NavigationTags
     public const ROOT = 'lameco-nav';
 
     private const NAVIGATION_ROOT = 'navigation';
+    // Navigation's MenuSettings::PROPAGATION_METHOD_NONE.
+    private const PROPAGATION_NONE = 'none';
     // \z, not $, which also matches before a trailing newline; a uid with whitespace or a comma
     // would not survive as a Blitz tag, which Blitz splits on commas.
     private const MENU_PATTERN = '/^navigation:menu:([^:\s,]+)(?::site:(\d+))?\z/';
@@ -48,14 +50,20 @@ final class NavigationTags
 
     /**
      * Navigation always sends a menu's site-wide tag along with its site tag when only one site
-     * changed, so a site tag wins over the menu-wide tag for the same menu; otherwise the whole menu
-     * would be refreshed on every site.
+     * changed, so for a menu whose nodes stay on their own site a site tag wins over the menu-wide
+     * tag; otherwise the whole menu would be refreshed on every site.
+     *
+     * Any other menu is refreshed whole: Navigation also sends a single site tag for node deletes,
+     * structure moves and builder publishes, which change every site a menu's nodes propagate to.
+     * A deleted or unknown menu is refreshed whole too.
      *
      * @param array<mixed> $navigationTags
+     * @param array<string> $siteIsolatedMenuUids uids of menus whose propagation method is `none`
      * @return list<string>
      */
-    public static function forInvalidation(array $navigationTags): array
+    public static function forInvalidation(array $navigationTags, array $siteIsolatedMenuUids): array
     {
+        $isolated = array_flip($siteIsolatedMenuUids);
         $root = false;
         /** @var array<string, string[]> $sitesByMenu */
         $sitesByMenu = [];
@@ -79,7 +87,7 @@ final class NavigationTags
         $tags = $root ? [self::ROOT] : [];
 
         foreach ($sitesByMenu as $uid => $siteIds) {
-            if ($siteIds === []) {
+            if ($siteIds === [] || !isset($isolated[$uid])) {
                 $tags[] = self::menuTag((string)$uid, '');
                 continue;
             }
@@ -90,6 +98,31 @@ final class NavigationTags
         }
 
         return array_values(array_unique($tags));
+    }
+
+    /**
+     * Uids of the menus whose nodes do not propagate to other sites, from Navigation's menu settings.
+     * Anything that does not look like a menu is skipped, so it is refreshed whole.
+     *
+     * @param iterable<mixed> $menus
+     * @return list<string>
+     */
+    public static function siteIsolatedMenuUids(iterable $menus): array
+    {
+        $uids = [];
+
+        foreach ($menus as $menu) {
+            if (
+                is_object($menu)
+                && isset($menu->uid, $menu->propagationMethod)
+                && is_string($menu->uid)
+                && $menu->propagationMethod === self::PROPAGATION_NONE
+            ) {
+                $uids[] = $menu->uid;
+            }
+        }
+
+        return $uids;
     }
 
     private static function menuTag(string $uid, string $siteId): string

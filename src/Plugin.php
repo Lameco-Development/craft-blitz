@@ -120,13 +120,41 @@ class Plugin extends BasePlugin
             // A tags property Navigation left uninitialised would throw on read, and anything other than
             // an array would throw in the mapping.
             $navigationTags = (new ReflectionProperty($event, 'tags'))->isInitialized($event) ? $event->tags : null;
-            $tags = NavigationTags::forInvalidation(is_array($navigationTags) ? $navigationTags : []);
+            $tags = NavigationTags::forInvalidation(
+                is_array($navigationTags) ? $navigationTags : [],
+                $this->_siteIsolatedNavigationMenuUids(),
+            );
 
             // Blitz refreshes the collected tags at the end of this request, as it does for element changes.
             if ($tags !== []) {
                 Blitz::$plugin->refreshCache->refreshCacheTags($tags);
             }
         });
+    }
+
+    /**
+     * Menus whose nodes stay on their own site, so a change on one site only needs that site refreshed.
+     * If Navigation's menus cannot be read, every menu counts as shared and is refreshed whole on all
+     * sites: more refreshing, never a stale menu.
+     *
+     * @return list<string>
+     */
+    private function _siteIsolatedNavigationMenuUids(): array
+    {
+        try {
+            $navigation = Craft::$app->getPlugins()->getPlugin('navigation');
+
+            if ($navigation === null || !method_exists($navigation, 'getMenus')) {
+                throw new \RuntimeException('Navigation has no getMenus().');
+            }
+
+            $menus = $navigation->getMenus()->getAllMenus();
+
+            return NavigationTags::siteIsolatedMenuUids(is_iterable($menus) ? $menus : []);
+        } catch (Throwable $e) {
+            Craft::warning('Navigation menus could not be read, so changed menus are refreshed on every site: ' . $e->getMessage(), __METHOD__);
+            return [];
+        }
     }
 
     /**
