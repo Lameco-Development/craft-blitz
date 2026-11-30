@@ -324,4 +324,15 @@ class Plugin extends BasePlugin
     {
         return $this->getSettingsResponse();
     }
+
+    /**
+     * Craft's stock plugins/save-plugin-settings action still reaches this plugin and would write the
+     * merged effective settings to plugins._craft-blitz.settings, recreating the project config key the
+     * migration removed and, through git, overwriting other environments' fallback. The settings are
+     * saved only through the CP page, into the database.
+     */
+    public function beforeSaveSettings(): bool
+    {
+        return false;
+    }
 }
