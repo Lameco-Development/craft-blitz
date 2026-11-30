@@ -1,0 +1,82 @@
+<?php
+
+namespace lameco\blitz\tests\unit;
+
+use lameco\blitz\helpers\SettingsResolver;
+use PHPUnit\Framework\TestCase;
+
+final class SettingsResolverTest extends TestCase
+{
+    public function testStoredValuesWinOverProjectConfig(): void
+    {
+        self::assertSame(
+            ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => []],
+            SettingsResolver::resolve(
+                ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => []],
+                ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
+                [],
+            ),
+        );
+    }
+
+    public function testFallsBackToProjectConfigWhenNothingIsStored(): void
+    {
+        self::assertSame(
+            ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
+            SettingsResolver::resolve(
+                null,
+                ['globalQueryStringParams' => 'old', 'sectionQueryStringParams' => []],
+                [],
+            ),
+        );
+    }
+
+    public function testConfigFileValuesAddToStoredValues(): void
+    {
+        $stored = [
+            'globalQueryStringParams' => 'q,sort',
+            'sectionQueryStringParams' => [['section' => 'news:article', 'queryStringParams' => 'page']],
+        ];
+
+        self::assertSame(
+            [
+                'globalQueryStringParams' => 'page,q,sort',
+                'sectionQueryStringParams' => [['section' => 'news:article', 'queryStringParams' => 'page']],
+            ],
+            SettingsResolver::resolve($stored, null, ['globalQueryStringParams' => 'page,q']),
+        );
+
+        self::assertSame(
+            [
+                'globalQueryStringParams' => 'q,sort',
+                'sectionQueryStringParams' => [
+                    ['section' => 'searchPage:searchPage', 'queryStringParams' => 'q'],
+                    ['section' => 'news:article', 'queryStringParams' => 'page'],
+                ],
+            ],
+            SettingsResolver::resolve($stored, null, [
+                'sectionQueryStringParams' => [['section' => 'searchPage:searchPage', 'queryStringParams' => 'q']],
+            ]),
+        );
+    }
+
+    public function testNonArraySectionRowsBecomeAnEmptyList(): void
+    {
+        self::assertSame(
+            ['globalQueryStringParams' => '', 'sectionQueryStringParams' => []],
+            SettingsResolver::resolve(['sectionQueryStringParams' => 'news:article'], null, []),
+        );
+
+        self::assertSame(
+            [
+                'globalQueryStringParams' => '',
+                'sectionQueryStringParams' => [['section' => 'news:article', 'queryStringParams' => 'page']],
+            ],
+            SettingsResolver::resolve(
+                ['sectionQueryStringParams' => ['first' => ['section' => 'news:article', 'queryStringParams' => 'page']]],
+                null,
+                [],
+            ),
+        );
+    }
+}

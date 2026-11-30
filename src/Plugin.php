@@ -4,19 +4,21 @@ namespace lameco\blitz;
 
 use Craft;
 use craft\base\Event;
-use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
 use craft\elements\Entry;
 use craft\events\CancelableEvent;
 use craft\helpers\App;
+use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use craft\i18n\PhpMessageSource;
 use craft\services\Plugins;
 use lameco\blitz\helpers\EnupalTranslationChanges;
 use lameco\blitz\helpers\QueryStringExclusion;
+use lameco\blitz\helpers\SettingsResolver;
 use lameco\blitz\helpers\TranslationRefresh;
 use lameco\blitz\helpers\TranslationTags;
 use lameco\blitz\i18n\TaggingPhpMessageSource;
 use lameco\blitz\models\Settings;
+use lameco\blitz\services\SettingsStore;
 use putyourlightson\blitz\Blitz;
 use putyourlightson\blitz\drivers\generators\HttpGenerator;
 use putyourlightson\blitz\drivers\generators\LocalGenerator;
@@ -28,12 +30,23 @@ use Throwable;
  * Craft Blitz plugin
  *
  * @method static Plugin getInstance()
- * @method Settings getSettings()
+ * @property-read SettingsStore $settingsStore
  */
 class Plugin extends BasePlugin
 {
     public string $schemaVersion = '2.0.0';
     public bool $hasCpSettings = true;
+
+    private ?Settings $_effectiveSettings = null;
+
+    public static function config(): array
+    {
+        return [
+            'components' => [
+                'settingsStore' => SettingsStore::class,
+            ],
+        ];
+    }
 
     public function init(): void
     {
@@ -194,7 +207,66 @@ class Plugin extends BasePlugin
         }
     }
 
-    protected function createSettingsModel(): ?Model
+    public function getSettings(): Settings
+    {
+        if ($this->_effectiveSettings === null) {
+            $settings = $this->createSettingsModel();
+            $settings->setAttributes(SettingsResolver::resolve(
+                $this->settingsStore->load(),
+                $this->_projectConfigSettings(),
+                $this->_configFileSettings(),
+            ), false);
+            $this->_effectiveSettings = $settings;
+        }
+
+        return $this->_effectiveSettings;
+    }
+
+    /**
+     * @param array<array-key, mixed> $settings
+     */
+    public function setSettings(array $settings): void
+    {
+        // Effective settings are resolved lazily in getSettings(), so plugin construction runs no database query.
+    }
+
+    /**
+     * @return array{globalQueryStringParams: string, sectionQueryStringParams: list<array<array-key, mixed>>}
+     */
+    public function fileSettings(): array
+    {
+        return SettingsResolver::normalise($this->_configFileSettings());
+    }
+
+    /**
+     * The values the CP edits: the stored row, or the project config value until the migration has run.
+     *
+     * @return array{globalQueryStringParams: string, sectionQueryStringParams: list<array<array-key, mixed>>}
+     */
+    public function storedSettings(): array
+    {
+        return SettingsResolver::normalise($this->settingsStore->load() ?? $this->_projectConfigSettings());
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function _configFileSettings(): array
+    {
+        $config = Craft::$app->getConfig()->getConfigFromFile('_craft-blitz');
+
+        // Craft also accepts a callable or a config object here; neither fits this plugin's settings.
+        return is_array($config) ? $config : [];
+    }
+
+    private function _projectConfigSettings(): mixed
+    {
+        $settings = Craft::$app->getProjectConfig()->get('plugins._craft-blitz.settings');
+
+        return is_array($settings) ? ProjectConfigHelper::unpackAssociativeArrays($settings) : $settings;
+    }
+
+    protected function createSettingsModel(): Settings
     {
         return Craft::createObject(Settings::class);
     }
