@@ -34,25 +34,22 @@ class SettingsStore extends Component
     {
         $this->_unreadable = false;
 
-        $json = $this->_queryUnlessTableMissing(
+        // A whole row, not scalar(), so a NULL column is not mistaken for a missing row.
+        $row = $this->_queryUnlessTableMissing(
             fn() => (new Query())
                 ->select(['settings'])
                 ->from(self::TABLE)
                 ->where(['id' => self::ROW_ID])
-                ->scalar(),
+                ->one(),
         );
 
-        if ($json === null || $json === false) {
+        if (!is_array($row)) {
             return null;
         }
 
-        try {
-            $settings = is_string($json) ? Json::decode($json) : null;
-        } catch (\InvalidArgumentException) {
-            $settings = null;
-        }
+        $settings = SettingsResolver::decodeStored($row['settings'] ?? null);
 
-        if (!is_array($settings)) {
+        if ($settings === null) {
             $this->_unreadable = true;
             Craft::error('The stored Blitz query string exclusions are not a JSON object, so pages are not cached until the settings are saved again.', __METHOD__);
 

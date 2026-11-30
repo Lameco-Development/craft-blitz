@@ -3,6 +3,7 @@
 namespace lameco\blitz\tests\unit;
 
 use lameco\blitz\helpers\SettingsResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsResolverTest extends TestCase
@@ -78,5 +79,34 @@ final class SettingsResolverTest extends TestCase
                 [],
             ),
         );
+    }
+
+    /**
+     * @return array<string, array{mixed, array<array-key, mixed>|null}>
+     */
+    public static function storedValues(): array
+    {
+        return [
+            'invalid JSON' => ['{"globalQueryStringParams": ', null],
+            'NULL column' => [null, null],
+            'JSON scalar' => ['"q"', null],
+            'JSON number' => ['1', null],
+            'empty JSON list' => ['[]', null],
+            'JSON list' => ['[1,2]', null],
+            'empty JSON object' => ['{}', []],
+            'valid object' => [
+                '{"globalQueryStringParams":"q","sectionQueryStringParams":[{"section":"news:article","queryStringParams":"page"}]}',
+                ['globalQueryStringParams' => 'q', 'sectionQueryStringParams' => [['section' => 'news:article', 'queryStringParams' => 'page']]],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed>|null $expected
+     */
+    #[DataProvider('storedValues')]
+    public function testDecodesOnlyAJsonObjectAsStoredSettings(mixed $raw, ?array $expected): void
+    {
+        self::assertSame($expected, SettingsResolver::decodeStored($raw));
     }
 }

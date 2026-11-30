@@ -28,6 +28,35 @@ final class SettingsResolver
     }
 
     /**
+     * Reads the stored settings column. Only a JSON object counts as settings; `{}` is empty settings.
+     * Missing keys are left to normalise(), since an object can only have been written as settings.
+     *
+     * @return array<array-key, mixed>|null Null when the value is not a JSON object (NULL, invalid
+     * JSON, a scalar or a list), so the caller can treat the stored settings as unreadable
+     */
+    public static function decodeStored(mixed $raw): ?array
+    {
+        if (!is_string($raw)) {
+            return null;
+        }
+
+        try {
+            // Decoded as objects first, because as arrays `{}` and `[]` both become [].
+            $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+
+        if (!$decoded instanceof \stdClass) {
+            return null;
+        }
+
+        $settings = json_decode($raw, true);
+
+        return is_array($settings) ? $settings : null;
+    }
+
+    /**
      * @param array<array-key, mixed>|null $stored The stored row, or null when the table is missing or empty
      * @param mixed $projectConfigFallback The unpacked plugins._craft-blitz.settings, used until the migration has run
      * @param array<array-key, mixed> $fileSettings The values from config/_craft-blitz.php
