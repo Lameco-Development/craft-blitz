@@ -68,16 +68,17 @@ class SettingsStore extends Component
     }
 
     /**
+     * Zero affected rows from the update branch only means the values were already stored, so there
+     * is no result to report: a failed write throws.
+     *
      * @param array<array-key, mixed> $settings
+     * @throws DbException when the row cannot be written, e.g. while the table is missing
      */
-    public function save(array $settings): bool
+    public function save(array $settings): void
     {
         $json = Json::encode(SettingsResolver::normalise($settings));
 
         Db::upsert(self::TABLE, ['id' => self::ROW_ID, 'settings' => $json], ['settings' => $json]);
-
-        // Zero affected rows from the update branch only means the values were already stored.
-        return true;
     }
 
     public function exists(): bool
