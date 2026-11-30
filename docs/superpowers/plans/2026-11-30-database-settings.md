@@ -4,7 +4,7 @@
 
 **Goal:** Store `globalQueryStringParams` and `sectionQueryStringParams` in a database table, editable on every environment from a "Laméco Blitz" CP page, and move existing projects over with one migration.
 
-**Architecture:** One JSON settings row in `{{%lameco_blitz_settings}}`. `Plugin::getSettings()` resolves the effective settings from that row (or, while the table is missing, the stored project config), with `config/_craft-blitz.php` on top. A migration copies each environment's stored project config value into the row and removes the YAML key where it runs first. Request-time matching (`QueryStringExclusion`) is unchanged.
+**Architecture:** One JSON settings row in `{{%lameco_blitz_settings}}`. `Plugin::getSettings()` resolves the effective settings from that row (or, while the table is missing, the stored project config), plus the values in `config/_craft-blitz.php`. A migration copies each environment's stored project config value into the row and removes the YAML key where it runs first. Request-time matching (`QueryStringExclusion`) is unchanged.
 
 **Tech Stack:** PHP 8.2, Craft CMS 5 (5.12.1 locally), Blitz ^5.14.6, PHPUnit 11, ECS, PHPStan.
 
@@ -15,7 +15,7 @@
 - Plugin handle `_craft-blitz`; `schemaVersion` goes from `2.0.0` to `2.1.0`.
 - Table `{{%lameco_blitz_settings}}`: `id`, `settings` (JSON text), `dateCreated`, `dateUpdated`, `uid`; one row at most.
 - Settings keys and shapes stay as in `src/models/Settings.php`: `globalQueryStringParams` (string), `sectionQueryStringParams` (list of `['section' => 'sectionHandle:entryTypeHandle', 'queryStringParams' => 'a,b']`).
-- `config/_craft-blitz.php` wins over the stored row, per key.
+- `config/_craft-blitz.php` and the stored row add up: global lists joined, file rows before stored rows. A CP save writes only the stored part.
 - The CP page is admin-only and works with `allowAdminChanges` off.
 - Commits are Conventional Commits with `feat:`/`fix:`/`docs:`/`test:`; no `!` (6.x minor, spec "Version").
 - `composer check-cs`, `composer phpstan` and `composer test` all pass before each commit.
@@ -24,7 +24,7 @@
 ## Review Focus
 
 1. **Plugin code updated, migration not yet run** (between `composer install` and `craft up`, or a web request mid-deploy): exclusions still come from the stored project config. Pinned in Task 2 (`testFallsBackToProjectConfigWhenNothingIsStored`).
-2. **Config file sets one key only**: the other key still comes from the database. Pinned in Task 2 (`testConfigFileOverridesOnlyTheKeysItSets`).
+2. **Config file sets one key only, or overlaps the stored values**: both still apply, and a duplicate parameter appears once. Pinned in Task 2 (`testConfigFileValuesAddToStoredValues`).
 3. **Second environment** (incoming YAML already at `2.1.0`): values are copied but the migration does not touch project config; YAML apply removes the key. Pinned in Task 1 (`testDoesNotRemoveProjectConfigWhereIncomingYamlIsAlreadyMigrated`).
 4. **Migration runs again, or a row already exists** (CP edits made): nothing is overwritten. Pinned in Task 1 (`testSkipsWhenARowAlreadyExists`).
 5. **Malformed stored values** (`sectionQueryStringParams` stored as a string, null, or with keyed rows): treated as empty or reindexed, never a crash. Pinned in Task 1 (`testMalformedStoredValuesBecomeEmptySettings`) and Task 2 (`testNonArraySectionRowsBecomeAnEmptyList`).
@@ -128,10 +128,11 @@ git commit -m "feat: decide what the settings migration copies and removes"
 
 **Interfaces:**
 - Produces:
-  - `SettingsResolver::resolve(?array $stored, mixed $projectConfigFallback, array $fileOverrides): array{globalQueryStringParams: string, sectionQueryStringParams: list<array<array-key, mixed>>}`. Uses `$stored` when not null, otherwise `$projectConfigFallback`; then applies each key present in `$fileOverrides`. Non-string/non-array values become `''`/`[]`; rows are reindexed.
+  - `SettingsResolver::normalise(mixed $value): array{globalQueryStringParams: string, sectionQueryStringParams: list<array<array-key, mixed>>}`. Non-string/non-array values become `''`/`[]`; rows are reindexed.
+  - `SettingsResolver::resolve(?array $stored, mixed $projectConfigFallback, array $fileSettings): array{...same shape}`. Base is `$stored` when not null, otherwise `$projectConfigFallback`, both normalised. The global list is the file's list joined with the base list (`,`, duplicates dropped after `QueryStringExclusion::parseParamList()`); the rows are the file's rows followed by the base rows.
   - `SettingsStore` (Yii component, `Plugin::getInstance()->settingsStore`): `const TABLE = '{{%lameco_blitz_settings}}'`, `load(): ?array` (null when the table is missing or empty), `save(array $settings): bool`, `exists(): bool` (a row exists).
   - `Plugin::getSettings(): Settings` memoized per request: `SettingsResolver::resolve(store->load(), ProjectConfig::get('plugins._craft-blitz.settings') unpacked, Config::getConfigFromFile('_craft-blitz'))`.
-  - `Plugin::fileOverrides(): array` (the keys `config/_craft-blitz.php` sets), for Task 4.
+  - `Plugin::fileSettings(): array` (normalised values from `config/_craft-blitz.php`) and `Plugin::storedSettings(): array` (normalised stored row, or the project config fallback), for Task 4.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -151,8 +152,10 @@ public function testStoredValuesWinOverProjectConfig(): void
 public function testFallsBackToProjectConfigWhenNothingIsStored(): void
 // stored null, fallback ['globalQueryStringParams' => 'old', ...] → 'old'
 
-public function testConfigFileOverridesOnlyTheKeysItSets(): void
-// stored global 'q' + one section row, file ['globalQueryStringParams' => 'x'] → global 'x', section row kept
+public function testConfigFileValuesAddToStoredValues(): void
+// stored global 'q,sort' + row news:article, file ['globalQueryStringParams' => 'page,q'] →
+// global 'page,q,sort' (q once), rows [news:article] kept
+// file rows [searchPage:searchPage] + stored rows [news:article] → [searchPage:searchPage, news:article]
 
 public function testNonArraySectionRowsBecomeAnEmptyList(): void
 // stored ['sectionQueryStringParams' => 'news:article'] → []; keyed rows → list
@@ -226,12 +229,12 @@ Use a local project from `~/Sites` with `lameco/craft-blitz` 6.x and at least on
 - Delete: `src/templates/_settings.twig` (its fields move into `index.twig`)
 
 **Interfaces:**
-- Consumes: `Plugin::getSettings()`, `Plugin::fileOverrides()`, `SettingsStore::save()` (Task 2).
+- Consumes: `Plugin::fileSettings()`, `Plugin::storedSettings()`, `SettingsStore::save()` (Task 2).
 - Produces: CP route `_craft-blitz` (index), action `_craft-blitz/settings/save`.
 
-- [ ] **Step 1: Implement the controller**: `actionIndex()` renders `_craft-blitz/index` with `settings` and `overrides`. `actionSave()` is POST-only, takes the two fields, `array_values()`s the table rows and saves through `SettingsStore`. It redirects back with the flash `Settings saved. Pages already cached with a newly excluded parameter stay cached until the Blitz cache is cleared or refreshed.` Both actions call `requireAdmin(false)`, which allows admins whatever `allowAdminChanges` says.
+- [ ] **Step 1: Implement the controller**: `actionIndex()` renders `_craft-blitz/index` with `stored` and `file`. `actionSave()` is POST-only, takes the two fields, `array_values()`s the table rows and saves only them through `SettingsStore`. It redirects back with the flash `Settings saved. Pages already cached with a newly excluded parameter stay cached until the Blitz cache is cleared or refreshed.` Both actions call `requireAdmin(false)`, which allows admins whatever `allowAdminChanges` says.
 
-- [ ] **Step 2: Implement the template**: the CP layout with today's two fields from `_settings.twig`. A field whose key is in `overrides` is rendered disabled with the warning `This is set in config/_craft-blitz.php.`, using Craft's `forms.textField` `warning`/`disabled` options.
+- [ ] **Step 2: Implement the template**: the CP layout with today's two fields from `_settings.twig`, holding the stored values. Above each, when `file` has values for it, a read-only listing of those values with the note `Always applied: set in config/_craft-blitz.php.`
 
 - [ ] **Step 3: Wire `Plugin`**: `getCpNavItem()` returns null for non-admins. `getSettingsResponse()` redirects to `UrlHelper::cpUrl('_craft-blitz')`, so the Plugins screen link lands on the new page and Craft's read-only project config view stays unused.
 
@@ -246,7 +249,7 @@ git commit -m "feat: manage the query string exclusions from a Laméco Blitz CP 
 - [ ] **Step 5: Manual CP checks on the same local project**, with `allowAdminChanges` set to `false` in `.env`/`config/general.php`:
   - An admin sees "Laméco Blitz" in the sidebar, saves a changed global list and a new row, sees the flash, and the row holds the new values after a reload.
   - A non-admin user gets no nav item, and a 403 on `/admin/_craft-blitz`.
-  - With `config/_craft-blitz.php` returning `['globalQueryStringParams' => 'x']`, that field is disabled with the warning, and the section table stays editable.
+  - With `config/_craft-blitz.php` returning `['globalQueryStringParams' => 'x']`, `x` is listed as always applied, the field stays editable, a save does not write `x` into the table, and a request with `?x` and one with a CP-listed parameter both skip the cache.
   - Settings → Plugins → Laméco Blitz settings redirects to the page.
 
 ### Task 5: README
@@ -254,7 +257,7 @@ git commit -m "feat: manage the query string exclusions from a Laméco Blitz CP 
 **Files:**
 - Modify: `README.md` ("Query string exclusions" and "Upgrading")
 
-- [ ] **Step 1: Update "Query string exclusions"**: the settings live on the "Laméco Blitz" CP page per environment, admins only, also where admin changes are off. They don't travel through project config; a database copy brings its values along. `config/_craft-blitz.php` still overrides per key. After adding a parameter, clear or refresh pages cached with it.
+- [ ] **Step 1: Update "Query string exclusions"**: the settings live on the "Laméco Blitz" CP page per environment, admins only, also where admin changes are off. They don't travel through project config; a database copy brings its values along. Parameters a template reads from the URL go in `config/_craft-blitz.php`, which now adds to the CP values instead of replacing them; say so in Upgrading as well (a project whose file shadowed its CP values now gets both, which only adds exclusions). After adding a parameter, clear or refresh pages cached with it.
 
 - [ ] **Step 2: Add an "Upgrading from 6.1.x or earlier" entry** with the spec's three-step upgrade procedure, plus:
   - Each environment must run plugin migrations before `project-config/apply`. `craft up` and the stock Deployer Craft recipe do.

@@ -46,8 +46,8 @@ table; existing projects keep the values they have today.
 - `m261112_000000_section_handle_rows` reads and rewrites the same project config key and must run
   before the new migration (timestamp order guarantees it).
 - `config/_craft-blitz.php` overrides the CP today (Craft merges it in at plugin load,
-  `vendor/craftcms/cms/src/services/Plugins.php:934`). That override is documented in the README and
-  stays.
+  `vendor/craftcms/cms/src/services/Plugins.php:934`). This design changes that to adding up (see
+  "Config file and CP add up"). ipparking-website already ships one (`globalQueryStringParams` `q,page`).
 - `craft up` runs `migrate/all` before `project-config/apply`
   (`vendor/craftcms/cms/src/console/controllers/UpController.php:64-80`), so during the migration an
   environment's stored project config still holds its old values.
@@ -59,7 +59,7 @@ Storage:
 
 - **A. One settings row, JSON (chosen).** A table holds the settings as one JSON document in the
   shape of `models/Settings.php`. `getSettings()` hydrates from it, so `QueryStringExclusion`, its
-  tests and the config file override keep working as they are.
+  tests and the config file keep working.
 - B. One row per exclusion (global list plus one row per section/entry type). Cleaner for per-row
   history or a larger editor, but it rewrites the matching code and tests for no current need.
 
@@ -86,7 +86,7 @@ Kevin picked A1 on 2026-11-30.
 
 ### Reading the settings
 
-- Effective settings = stored row, then `config/_craft-blitz.php` on top (file wins, as today).
+- Effective settings = `config/_craft-blitz.php` values **plus** the stored row (see below).
 - Read once per request, at most one query. The request-time veto (`_vetoUncacheableRequest`) calls
   `getSettings()` on every cacheable request.
 - When the table does not exist yet (plugin code updated, migration not yet run), fall back to the
@@ -94,13 +94,28 @@ Kevin picked A1 on 2026-11-30.
 - How the merge is wired (overriding `getSettings()`/`createSettingsModel()`, or a small service) is
   the builder's call; Craft's own `setSettings()` keeps receiving the config file values at load.
 
+### Config file and CP add up
+
+Parameters a template reads from the URL belong to the code, so they travel with it in
+`config/_craft-blitz.php`; the CP adds parameters per environment. (Decision: Kevin, 2026-11-30, after
+the Wesselman findings: a starter kit can no longer ship its search parameters through project config.)
+
+- `globalQueryStringParams`: the file's list and the stored list, joined.
+- `sectionQueryStringParams`: the file's rows followed by the stored rows. Two rows for the same
+  `section:entryType` both apply, as `QueryStringExclusion::isExcluded()` already loops every row.
+- The CP shows the file's values locked, with a note that `config/_craft-blitz.php` sets them, and
+  edits and saves only the stored part. The file's values are never written to the table.
+- Backwards: a project whose file used to shadow its CP values now gets both. That can only add
+  exclusions, so at worst a page is rendered instead of served from the cache; it never serves a wrong
+  page. The README's Upgrading entry says so.
+
 ### CP screen
 
 - `hasCpSection = true`: a "Laméco Blitz" item in the CP sidebar, admin-only, available whether or
   not `allowAdminChanges` is on.
 - The page reuses today's form (`templates/_settings.twig`): the global list and the editable table of
   section/entry type rows. A controller action validates and saves the row.
-- A field set in `config/_craft-blitz.php` is shown read-only with a note that the config file sets it.
+- Values from `config/_craft-blitz.php` are shown locked next to the editable fields (see above).
 - After a save, a notice says that a page already cached with a newly excluded parameter's output stays
   in the cache until it is cleared or refreshed. No automatic purge: on a shared server a clear is a
   load decision for the developer. (Decision: Claude.)
@@ -169,8 +184,8 @@ From 6.x:
 
 - Pure logic gets unit tests in the existing style (no database), e.g. the decision of what the
   migration copies and whether it removes the key (stored value, YAML schema version, existing row),
-  and the merge order of stored values and config file overrides. The bug each catches: an
-  environment losing or double-copying its values; the config file no longer winning.
+  and how file values and stored values add up. The bug each catches: an environment losing or
+  double-copying its values; a file parameter dropped, or written into the table by a CP save.
 - Table, controller and the migration's database writes are only exercised on a real Craft install:
   run the upgrade on a local project that uses the plugin (6.x with rows, then this branch) and on a
   fresh install, and report those as manual checks since CI does not cover them.
@@ -183,9 +198,9 @@ From 6.x:
 
 ## Version
 
-A 6.x minor (`feat:` commits, release-please picks the number). Request-time behaviour, the config
-file override and the settings model stay as they are, and the migration carries each environment's
-values over. (Decision: Kevin, 2026-11-30.)
+A 6.x minor (`feat:` commits, release-please picks the number). Request-time matching and the settings
+model stay as they are, the config file and the CP now add up (which can only add exclusions), and the
+migration carries each environment's values over. (Decision: Kevin, 2026-11-30.)
 
 The minor depends on the deploy-script check above, which runs before release: if a project deploys by
 applying project config before migrations, the upgrade empties that environment's exclusions, and the
