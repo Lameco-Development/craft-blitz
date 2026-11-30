@@ -46,7 +46,7 @@ With [Enupal Translate](https://plugins.craftcms.com/enupal-translate) installed
 
 This needs a queue runner, and only happens while Blitz caching is enabled (`BLITZ_ENABLED`). As with any expired page, the first visit still gets the old text and queues the regeneration; the visits after that get the new text. A site that configures its own message source for the `site` category isn't tagged; there, a sync expires the whole cache. Edits to plugin translations through Enupal are not tracked.
 
-Pages cached before 6.1.0 carry no translation tags, so clear the Blitz cache once after updating.
+Pages cached before 6.1.0 carry no translation tags, so [clear the Blitz cache](#clearing-the-cache) once after updating.
 
 ## Query string exclusions
 
@@ -57,7 +57,39 @@ Because every URL with a query string is cached as the same page, a parameter th
 
 Write array parameters with or without brackets: `filters[]` matches `?filters[]=1` and `?filters[0]=1`. Both settings can also be set in `config/_craft-blitz.php`, which then overrides the CP.
 
+Which parameters to list:
+
+- **Everything a template reads from the URL**, including a Sprig component's first render: Sprig turns query string parameters into component variables, so a search or filter component that reads `query`, `category` or `page` needs them listed.
+- **Query string pagination** (`pageTrigger('?page')` in `config/general.php`): list `page`, since every page of a listing shares one URI: `?page=2` would otherwise get the cached first page, or store page two under the plain URL.
+- **Path pagination** (`/news/p2`, Craft's default) gives each page its own URI and needs nothing listed. Craft does clamp a page number past the end to the last page and answers 200, so `/news/p99999` gets cached as its own page, and so does every other number a crawler tries. Return a 404 instead, right after the `{% paginate … as pageInfo, entries %}` tag (use the template's own name for `pageInfo`):
+
+  ```twig
+  {% if craft.app.request.pageNum > pageInfo.totalPages %}{% exit 404 %}{% endif %}
+  ```
+
+  Blitz doesn't cache a 404, and drops a cached page whose URL now returns one when it regenerates it.
+
+## Clearing the cache
+
+Where this README says to clear the Blitz cache, run both commands on every environment, in this order:
+
+```bash
+php craft blitz/cache/flush && php craft blitz/cache/clear
+```
+
+- `clear` deletes the cached pages but not their records. A deploy that runs `php craft clear-caches/all`, as Deployer's stock Craft recipe does, does the same to Blitz. The records stay, and Blitz's `refresh-expired` and generate jobs keep requesting the URIs in them, including pages the current rules no longer cache.
+- `flush` deletes the records but not the cached pages. A page left without a record is still served, and an edit never expires it.
+- Flush first: a page cached between the two commands then ends up as a record without a file, which the next visit to that page repairs.
+
+Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode it only marks pages expired.
+
 ## Upgrading
 
-- **From 1.x:** require `^6.0`, run `php craft up`, then clear the Blitz cache, since pages cached under the old rules stay in the cache otherwise.
-- **From 5.0.x:** the same. The migration converts the 5.0.x rows, which stored a section ID, into one row per entry type of that section, and logs a warning for rows whose section no longer exists. The listed parameters now bypass the cache instead of being cached as separate pages. Run the migration in the environment where project config is edited and commit the YAML; other environments pick it up when project config is applied.
+- **From 1.x:** require `^6.0`, run `php craft up`, then [clear the Blitz cache](#clearing-the-cache), since pages cached under the old rules stay in the cache otherwise.
+
+  The forced generator and storage settings now take effect; before 6.0.0 Blitz had already built those components when the plugin set them. Cached pages also get a gzipped copy, which Craft serves to browsers that accept it, and `BLITZ_GENERATOR` now picks the generator. Check that no server's `.env` says `BLITZ_GENERATOR=LOCAL` before deploying.
+- **From 5.0.x:** all of the above. The migration converts the 5.0.x rows, which stored a section ID, into one row per entry type of that section, and logs a warning for rows whose section no longer exists. Run the migration in the environment where project config is edited and commit the YAML; other environments pick it up when project config is applied.
+
+  A listed parameter now means something else. In 5.0.x it cached each value as its own page, so every `?query=…` and every filter combination got its own cache entry. Now a request carrying it skips the cache: search results and filtered views are always rendered by Craft, and only the plain URL is cached.
+
+  The migration can't be reverted. Going back to 5.0.x means restoring the database backup `php craft up` takes before migrating (`backupOnUpdate`, on by default; check that it exists before upgrading) and reverting the commit with the converted project config, together with the previous release. Craft won't apply project config whose schema version doesn't match the installed plugin.
