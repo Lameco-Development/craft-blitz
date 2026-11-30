@@ -53,16 +53,16 @@ Pages cached before 6.1.0 carry no translation tags, so [clear the Blitz cache](
 With [Navigation](https://plugins.craftcms.com/navigation) 4.1 or later installed, a menu change expires the cached pages and `craft.blitz.includeCached()` fragments that show that menu, at any level. When Navigation 4.1 serves a menu from its own cache, it doesn't query the menu's nodes, so Blitz can't link that menu to the pages that render it and keeps showing the old one.
 
 - While Blitz caches a page or fragment, the plugin tags it with every menu it reads from Navigation's cache, next to its translation tags.
-- When Navigation clears a menu from its cache, the plugin expires the pages tagged with that menu on the site it changed on. A change that affects the menu on every site, such as deleting it, expires it on every site; a change to all menus expires every page that shows one.
-- Pages that work out the active node (`craft.navigation.getActiveNode()`) read the menu too, so they are tagged as well: a menu change also expires those pages on that site.
+- When Navigation clears a menu from its cache, the plugin expires the pages tagged with that menu. For a menu whose nodes don't propagate across sites, that's only the site it changed on. For any other menu (Navigation's default propagates to all sites), it's every site, since deleting or moving a node or publishing the menu builder changes the menu on all of them while Navigation only names one. A change to all menus expires every page that shows one.
+- Pages that work out the active node (`craft.navigation.getActiveNode()`) are tagged as well when the menu query behind it is one Navigation caches (a menu given by handle or id, without options such as `withMenu` that bypass its cache): a menu change then also expires those pages.
 - Dynamic nodes are left to Blitz: Navigation queries their entries, categories or assets directly, which Blitz tracks itself.
 
 The expiry only happens while Blitz caching is enabled (`BLITZ_ENABLED`) and Blitz's `refreshCacheEnabled` setting is on (its default; it lives in `config/blitz.php`). As with translations, the first visit to an expired page still gets the old menu. No template or module code is needed.
 
 When the plugin can't tag menus, it says so in Craft's log under `lameco\blitz\Plugin::_tagNavigationMenus` and leaves Navigation alone:
 
-- If Navigation is missing, disabled, older than 4.1, or no longer has the cache service the plugin hooks into, it logs at info level: "Navigation is not installed or disabled, so menus are not tagged in the Blitz cache." or "Navigation menus are not tagged in the Blitz cache: Navigation 4.1 or later is not installed." Craft's default log target drops info messages outside dev mode.
-- If the cache service is there but a Navigation update changed what the plugin relies on, it logs at warning level: "Navigation menus are not tagged in the Blitz cache:" followed by the reason.
+- If Navigation is missing, disabled or older than 4.1, there's nothing to tag and it logs at info level: "Navigation is not installed or disabled, so menus are not tagged in the Blitz cache." or "Navigation menus are not tagged in the Blitz cache: Navigation 4.1 or later is not installed." Craft's default log target drops info messages outside dev mode.
+- If Navigation is 4.1 or later but a Navigation update removed or changed the cache service the plugin hooks into, or the service has already been replaced or configured elsewhere (by the project or another plugin), it logs at warning level: "Navigation menus are not tagged in the Blitz cache:" followed by the reason.
 
 While the integration is off, Blitz's own tracking and [clearing the cache](#clearing-the-cache) still work as before. Only menu changes Blitz can't see itself, those served from Navigation's cache, can then stay stale until the plugin is updated.
 
