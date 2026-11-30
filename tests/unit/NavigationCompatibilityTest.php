@@ -4,6 +4,7 @@ namespace lameco\blitz\tests\unit;
 
 use lameco\blitz\helpers\NavigationCompatibility;
 use lameco\blitz\tests\fixtures\navigationvariants\ByReferenceParameterNavigationCache;
+use lameco\blitz\tests\fixtures\navigationvariants\ByReferenceReturnNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\ChangedSignatureNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\DefaultParameterNavigationCache;
 use lameco\blitz\tests\fixtures\navigationvariants\FinalNavigationCache;
@@ -121,6 +122,7 @@ final class NavigationCompatibilityTest extends TestCase
             'nullable parameter' => [NullableParameterNavigationCache::class, 'getCachedNodes'],
             'parameter with a default' => [DefaultParameterNavigationCache::class, 'getCachedNodes'],
             'by-reference parameter' => [ByReferenceParameterNavigationCache::class, 'getCachedNodes'],
+            'by-reference return' => [ByReferenceReturnNavigationCache::class, 'getCachedNodes'],
             'variadic parameter' => [VariadicParameterNavigationCache::class, 'getCachedNodes'],
             'wrong return type' => [WrongReturnTypeNavigationCache::class, 'buildTagsForQuery'],
             'missing EVENT_INVALIDATE' => [NoEventConstantNavigationCache::class, 'EVENT_INVALIDATE'],

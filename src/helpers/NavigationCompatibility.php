@@ -101,12 +101,14 @@ final class NavigationCompatibility
             $parameter = $parameters[0] ?? null;
             $parameterType = $parameter?->getType();
 
-            // Our override declares exactly (NodeQuery $query); PHP refuses to load it against a
-            // parent whose parameter is nullable, optional, by-reference or variadic.
+            // Our override declares exactly (NodeQuery $query) and returns by value; PHP refuses to load
+            // it against a parent whose parameter is nullable, optional, by-reference or variadic, or
+            // that returns by reference.
             if (
                 !$method->isPublic()
                 || $method->isFinal()
                 || $method->isStatic()
+                || $method->returnsReference()
                 || count($parameters) !== 1
                 || $parameter === null
                 || $parameter->isOptional()
