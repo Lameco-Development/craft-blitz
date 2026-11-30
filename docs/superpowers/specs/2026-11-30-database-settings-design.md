@@ -101,6 +101,9 @@ Kevin picked A1 on 2026-11-30.
 - The page reuses today's form (`templates/_settings.twig`): the global list and the editable table of
   section/entry type rows. A controller action validates and saves the row.
 - A field set in `config/_craft-blitz.php` is shown read-only with a note that the config file sets it.
+- After a save, a notice says that a page already cached with a newly excluded parameter's output stays
+  in the cache until it is cleared or refreshed. No automatic purge: on a shared server a clear is a
+  load decision for the developer. (Decision: Claude.)
 - `hasCpSettings` stays true and `getSettingsResponse()` redirects to the new page, so the Plugins
   screen's settings link still leads somewhere. Overriding `getSettingsResponse()` also keeps Craft
   from showing its read-only project config view (`vendor/craftcms/cms/src/base/Plugin.php:135`).
@@ -112,8 +115,16 @@ On every environment, in this order:
 1. Create the table if it does not exist.
 2. If the table already has a row, stop: the values were copied before (idempotent).
 3. Read `plugins._craft-blitz.settings` from the environment's **stored** project config
-   (`get($path)`, not the incoming YAML), unpack the associative arrays and insert the row, also when
-   both values are empty, so step 2 holds next time.
+   (`get($path)`, not the incoming YAML), unpack the associative arrays, pass the section rows through
+   `SectionRowMigration::migrate()` and insert the row, also when both values are empty, so step 2
+   holds next time. When nothing is stored, also print and log a warning saying the environment's
+   exclusions are empty and should be checked in the CP.
+
+   The pass through `SectionRowMigration` is for a site jumping from 5.0.x straight to this release:
+   on environments other than the first, `m261112` skips itself because the incoming YAML already
+   carries a schema version above 2.0.0 (`src/migrations/m261112_000000_section_handle_rows.php:24`),
+   so their stored rows still hold section IDs. Rows already in `section:entryType` form pass through
+   unchanged. (Decision: Claude, after the builder check.)
 4. Remove `plugins._craft-blitz.settings` from project config only where the incoming YAML's
    `schemaVersion` is below `2.1.0`, the same guard as `m261112`: the environment where a developer
    runs it first. Every other environment receives the removal when `craft up` applies the committed
@@ -124,7 +135,18 @@ On every environment, in this order:
 Deploy-order risk: if an environment applies project config before running migrations, the stored
 value is already gone at step 3. Before release, check the deploy scripts in use (Rootnet deploy,
 `craft up` vs separate `project-config/apply` + `migrate/all`) and document the required order in the
-README's Upgrading section.
+README's Upgrading section. If a deploy script turns out to apply project config first, stop and bring
+it back to Kevin before release: it may mean switching to the two-release approach.
+
+Disabled plugin: Craft only runs migrations for enabled plugins
+(`vendor/craftcms/cms/src/console/controllers/MigrateController.php:306`), so on an environment where
+`_craft-blitz` is disabled, the YAML removes the key without a copy. A disabled install applies no
+exclusions, so nothing changes at the time; the README says to enable the plugin before upgrading, or
+to re-enter the exclusions in the CP after enabling it later. (Decision: Claude.)
+
+Rollback: the previous release reads project config, which no longer holds the values, so a code-only
+rollback leaves the exclusions empty. Rolling back means restoring the database backup `craft up`
+takes before migrating, together with the previous release; the README says so. (Decision: Claude.)
 
 ### Upgrade procedure (README, Upgrading)
 
@@ -153,7 +175,9 @@ From 6.x:
 - Controller and template details, as long as the behaviour above holds.
 - Whether the request-time read is cached beyond the request.
 
-## Open
+## Release order
 
-- Merge order with `feature/blitz-docs-defaults`, which is not yet in `development` and also edits
-  `src/Plugin.php` and the README.
+`feature/blitz-docs-defaults` (SSI, refresh mode, the automatic pagination exclusion, Blitz ^5.14.6) is
+not yet in `development` and also edits `src/Plugin.php` and the README. Build on `development` and
+rebase once it lands; whichever merges second keeps the other's behaviour, including the pagination
+parameter in the request-time check. (Decision: Claude.)
