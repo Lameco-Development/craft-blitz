@@ -59,7 +59,7 @@ Write array parameters with or without brackets: `filters[]` matches `?filters[]
 
 Both settings live on the **Laméco Blitz** page in the CP sidebar, separately on each environment. Only admins see it, and it also works where admin changes are off. The values are stored in the database, not in project config, so they don't travel through git: change them in the CP on each environment. A database copied from production brings production's values along.
 
-Parameters a template reads from the URL belong with the code: put them in `config/_craft-blitz.php`. The file and the CP add up: the file's global list is joined with the CP's, and its rows apply next to the CP's rows. The CP page lists the file's values as always applied and saves only its own part.
+Parameters a template reads from the URL belong with the code: put them in `config/_craft-blitz.php`. The file and the CP add up: the file's global list is joined with the CP's, and its rows apply next to the CP's rows. The CP page lists the file's values as always applied and saves only its own part. The file must return an array and be safe to evaluate more than once: the plugin includes it again, on top of Craft's own load.
 
 ```php
 <?php
@@ -69,7 +69,7 @@ return [
 ];
 ```
 
-A row whose section or entry type no longer exists shows as "(missing)"; change or delete it before the page can be saved. If the stored settings can't be read, the page says so, and no page is cached until the form is saved again.
+A row whose section or entry type no longer exists shows as "(missing)"; change or delete it before the page can be saved. If the stored settings can't be read (a corrupt row, a database error, or the settings table missing after the migration has run), the page says so, the error is logged, and no page is cached until the cause is fixed or the form is saved again. Fragments of `craft.blitz.includeCached()` are still cached and served: they don't depend on the exclusions, and the check skips them before it reads the settings.
 
 After adding a parameter, [clear the Blitz cache](#clearing-the-cache) or refresh the pages already cached with it; until then those pages stay in the cache.
 
@@ -101,10 +101,10 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
 
 ## Upgrading
 
-- **From 1.x:** require `^6.0`, run `php craft up`, then [clear the Blitz cache](#clearing-the-cache), since pages cached under the old rules stay in the cache otherwise.
+- **From 1.x:** require `^6.0`, run `php craft up`, then [clear the Blitz cache](#clearing-the-cache), since pages cached under the old rules stay in the cache otherwise. Going straight to this release, also follow [From 6.1.x or earlier](#upgrading) below: the query string exclusions move to the database in the same upgrade.
 
   The forced generator and storage settings now take effect; before 6.0.0 Blitz had already built those components when the plugin set them. Cached pages also get a gzipped copy, which Craft serves to browsers that accept it, and `BLITZ_GENERATOR` now picks the generator. Check that no server's `.env` says `BLITZ_GENERATOR=LOCAL` before deploying.
-- **From 5.0.x:** all of the above. The migration converts the 5.0.x rows, which stored a section ID, into one row per entry type of that section, and logs a warning for rows whose section no longer exists. Run the migration in the environment where project config is edited and commit the YAML; other environments pick it up when project config is applied.
+- **From 5.0.x:** all of the above. The migration converts the 5.0.x rows, which stored a section ID, into one row per entry type of that section, and logs a warning for rows whose section no longer exists. Upgrading to 6.0.x or 6.1.x, run the migration in the environment where project config is edited and commit the YAML; other environments pick up the converted rows when project config is applied. Upgrading straight to this release, the settings migration converts each environment's own rows instead, as it copies them to the database, so also follow [From 6.1.x or earlier](#upgrading) below.
 
   A listed parameter now means something else. In 5.0.x it cached each value as its own page, so every `?query=…` and every filter combination got its own cache entry. Now a request carrying it skips the cache: search results and filtered views are always rendered by Craft, and only the plain URL is cached.
 
@@ -124,4 +124,6 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
 
   `config/_craft-blitz.php` used to replace the CP values; now both apply. A project whose file shadowed its CP values gets both lists, which can only add exclusions: at worst a page is rendered instead of served from the cache. When the effective exclusions don't change, this upgrade needs no cache clear. If the config file used to override CP values, [clear the Blitz cache](#clearing-the-cache) once after upgrading: a page rendered with a parameter that only the CP listed may already be cached under the plain URL, and it stays there otherwise.
 
-  The migration can't be reverted. The previous release reads the values from project config, which no longer holds them, so rolling back only the code leaves the exclusions empty. Going back means restoring the database backup taken before migrating (see above), together with the previous release.
+  With a config file, values the file already sets may also show up as editable values on the CP page after upgrading: a CP save in 6.x wrote the merged values, file included, to project config, and the migration copies those. They apply twice without harm; remove them from the CP page to keep it tidy.
+
+  The migration can't be reverted. The previous release reads the values from project config, which no longer holds them, so rolling back only the code leaves the exclusions empty. Going back means restoring three things together: the previous release, its matching project config YAML (the commit before the one with the migrated YAML), and the database backup taken before migrating (see above). Keeping the deployed YAML doesn't work: it carries schema version 2.1.0, which doesn't match the previous release, so Craft won't apply it, and it no longer holds the exclusions.

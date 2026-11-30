@@ -22,7 +22,7 @@
 
     {% if unreadable %}
         <p class="error" role="alert">
-            The stored settings could not be read, so pages are not cached. Saving this form replaces them.
+            The stored settings could not be read, so no page is cached (craft.blitz.includeCached() fragments still are). The error is in the Craft log. Saving this form replaces the stored settings.
         </p>
     {% endif %}
 
