@@ -12,17 +12,24 @@ use craft\helpers\App;
 use craft\i18n\PhpMessageSource;
 use craft\services\Plugins;
 use lameco\blitz\helpers\EnupalTranslationChanges;
+use lameco\blitz\helpers\NavigationCompatibility;
+use lameco\blitz\helpers\NavigationTags;
 use lameco\blitz\helpers\QueryStringExclusion;
 use lameco\blitz\helpers\TranslationRefresh;
 use lameco\blitz\helpers\TranslationTags;
 use lameco\blitz\i18n\TaggingPhpMessageSource;
 use lameco\blitz\models\Settings;
+use lameco\blitz\navigation\TaggingNavigationCache;
 use putyourlightson\blitz\Blitz;
 use putyourlightson\blitz\drivers\generators\HttpGenerator;
 use putyourlightson\blitz\drivers\generators\LocalGenerator;
 use putyourlightson\blitz\models\SettingsModel;
 use putyourlightson\blitz\services\CacheRequestService;
 use Throwable;
+use verbb\navigation\events\NavigationCacheInvalidationEvent;
+use verbb\navigation\Navigation;
+use verbb\navigation\services\NavigationCache;
+use yii\base\Event as YiiEvent;
 
 /**
  * Craft Blitz plugin
@@ -70,6 +77,50 @@ class Plugin extends BasePlugin
 
             if (Craft::$app->getPlugins()->isPluginEnabled('enupal-translate')) {
                 $this->_registerTranslationRefresh($this->_tagSiteTranslations());
+            }
+
+            $this->_tagNavigationMenus();
+        });
+    }
+
+    /**
+     * Navigation menus change no element Blitz tracks on a tree-cache hit, so pages and fragments would
+     * keep showing the old menu. The tree cache is swapped for one that tags them with the menus they
+     * read, and Navigation's own invalidation refreshes those tags.
+     */
+    private function _tagNavigationMenus(): void
+    {
+        if (!Craft::$app->getPlugins()->isPluginEnabled('navigation')) {
+            Craft::info('Navigation is not installed or disabled, so menus are not tagged in the Blitz cache.', __METHOD__);
+            return;
+        }
+
+        $problem = NavigationCompatibility::problem(NavigationCache::class);
+
+        if ($problem === NavigationCompatibility::NOT_INSTALLED) {
+            Craft::info('Navigation menus are not tagged in the Blitz cache: ' . $problem, __METHOD__);
+            return;
+        }
+
+        if ($problem !== null) {
+            Craft::warning('Navigation menus are not tagged in the Blitz cache: ' . $problem, __METHOD__);
+            return;
+        }
+
+        Navigation::$plugin->set('navigationCache', TaggingNavigationCache::class);
+
+        Event::on(NavigationCache::class, NavigationCache::EVENT_INVALIDATE, function(YiiEvent $event) {
+            $settings = Blitz::$plugin->settings;
+
+            if (!$event instanceof NavigationCacheInvalidationEvent || !$settings->cachingEnabled || !$settings->refreshCacheEnabled) {
+                return;
+            }
+
+            $tags = NavigationTags::forInvalidation($event->tags);
+
+            // Blitz refreshes the collected tags at the end of this request, as it does for element changes.
+            if ($tags !== []) {
+                Blitz::$plugin->refreshCache->refreshCacheTags($tags);
             }
         });
     }
