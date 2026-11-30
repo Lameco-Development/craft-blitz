@@ -99,7 +99,14 @@ class Plugin extends BasePlugin
         $problem = NavigationCompatibility::problem(NavigationCache::class);
 
         if ($problem === NavigationCompatibility::NOT_INSTALLED) {
-            Craft::info('Navigation menus are not tagged in the Blitz cache: ' . $problem, __METHOD__);
+            $version = (string)Craft::$app->getPlugins()->getPlugin('navigation')?->getVersion();
+
+            if (NavigationCompatibility::hasTreeCache($version)) {
+                Craft::warning("Navigation menus are not tagged in the Blitz cache: Navigation $version is installed but " . NavigationCache::class . ' does not exist.', __METHOD__);
+            } else {
+                Craft::info('Navigation menus are not tagged in the Blitz cache: ' . $problem, __METHOD__);
+            }
+
             return;
         }
 

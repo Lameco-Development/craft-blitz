@@ -79,8 +79,9 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 
 - Only when Navigation is enabled, `verbb\navigation\services\NavigationCache` exists, it is not final
   and declares `getCachedNodes()` and `buildTagsForQuery()` with the expected parameters. Otherwise
-  skip: `Craft::info()` when Navigation is absent or older than 4.1, `Craft::warning()` naming the
-  reason when Navigation 4.1+ is present but the hook point changed (that is the only signal a
+  skip: `Craft::info()` when Navigation is absent or its loaded plugin version is below 4.1.0,
+  `Craft::warning()` naming the reason when Navigation 4.1+ is present but the hook point changed
+  (including the service class missing) (that is the only signal a
   breaking Navigation update gives; see Tests).
 - `Navigation::$plugin->set('navigationCache', TaggingNavigationCache::class)`; the class-level
   `EVENT_INVALIDATE` handler still fires for the subclass.

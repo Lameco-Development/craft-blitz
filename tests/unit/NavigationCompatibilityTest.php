@@ -30,6 +30,26 @@ final class NavigationCompatibilityTest extends TestCase
         );
     }
 
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function versions(): array
+    {
+        return [
+            '3.x' => ['3.0.5', false],
+            '4.0.10' => ['4.0.10', false],
+            '4.1.0' => ['4.1.0', true],
+            '4.1.2' => ['4.1.2', true],
+            '5.0.0' => ['5.0.0', true],
+        ];
+    }
+
+    #[DataProvider('versions')]
+    public function testTreeCacheIsExpectedFrom41(string $version, bool $expected): void
+    {
+        self::assertSame($expected, NavigationCompatibility::hasTreeCache($version));
+    }
+
     public function testSupportedClassHasNoProblem(): void
     {
         self::assertNull(NavigationCompatibility::problem(NavigationCache::class, NavigationCacheInvalidationEvent::class));

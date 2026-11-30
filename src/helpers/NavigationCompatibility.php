@@ -17,6 +17,8 @@ final class NavigationCompatibility
 {
     public const NOT_INSTALLED = 'Navigation 4.1 or later is not installed.';
 
+    private const TREE_CACHE_VERSION = '4.1.0';
+
     public const INVALIDATION_EVENT = 'verbb\navigation\events\NavigationCacheInvalidationEvent';
 
     private const NODE_QUERY = 'verbb\navigation\elements\db\NodeQuery';
@@ -29,6 +31,15 @@ final class NavigationCompatibility
         'getCachedNodes' => '?array',
         'buildTagsForQuery' => 'array',
     ];
+
+    /**
+     * Whether this Navigation version ships the tree cache service. Below 4.1 there is nothing to tag;
+     * from 4.1 a missing service means Navigation changed in a way this plugin has to follow.
+     */
+    public static function hasTreeCache(string $version): bool
+    {
+        return version_compare($version, self::TREE_CACHE_VERSION, '>=');
+    }
 
     public static function problem(string $class, string $eventClass = self::INVALIDATION_EVENT): ?string
     {
