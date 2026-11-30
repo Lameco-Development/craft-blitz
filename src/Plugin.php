@@ -40,6 +40,9 @@ class Plugin extends BasePlugin
 {
     public string $schemaVersion = SettingsTransfer::SCHEMA_VERSION;
     public bool $hasCpSettings = true;
+    // Overriding getSettingsResponse() stops Craft from setting this itself, which keeps the
+    // Plugins screen link where allowAdminChanges is off.
+    public bool $hasReadOnlyCpSettings = true;
     public bool $hasCpSection = true;
 
     private ?Settings $_effectiveSettings = null;
@@ -315,5 +318,10 @@ class Plugin extends BasePlugin
     public function getSettingsResponse(): mixed
     {
         return Craft::$app->getResponse()->redirect(UrlHelper::cpUrl('_craft-blitz'));
+    }
+
+    public function getReadOnlySettingsResponse(): mixed
+    {
+        return $this->getSettingsResponse();
     }
 }

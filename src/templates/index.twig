@@ -12,7 +12,7 @@
 {% macro fileNote(content) %}
     <div class="field">
         <div class="heading"><label>Always applied: set in config/_craft-blitz.php.</label></div>
-        <div class="input ltr">{{ content }}</div>
+        <div class="input ltr">{{ content|raw }}</div>
     </div>
 {% endmacro %}
 
