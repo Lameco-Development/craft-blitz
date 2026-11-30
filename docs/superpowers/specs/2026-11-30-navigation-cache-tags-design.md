@@ -61,7 +61,7 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 
 - Reading: `buildTagsForQuery($query)` gives all three for a cacheable menu read; each is mapped and
   added to `Blitz::$plugin->generateCache->options` with the same append-and-deduplicate rule as
-  `TranslationTags::addTo()` (a duplicate tag makes Blitz's tag insert fail and drops all of the page's
+  `CacheTags::addTo()` (moved from `TranslationTags`) (a duplicate tag makes Blitz's tag insert fail and drops all of the page's
   tags: Blitz `migrations/Install.php:179`, `CacheTagsService.php:83-93`).
 - Invalidating: per menu uid in the event's tags, refresh `lameco-nav:<uid>:<id>` when a site tag for
   that uid is present, otherwise `lameco-nav:<uid>`; refresh `lameco-nav` when the root tag is present.
