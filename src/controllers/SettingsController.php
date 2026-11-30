@@ -57,8 +57,8 @@ class SettingsController extends Controller
     }
 
     /**
-     * Shows the posted values again, cleaned of anything that may not be rendered, with the stored
-     * row's real state, since nothing was saved.
+     * Shows the posted values again, refused names included, so a second submit cannot silently drop
+     * them, with the stored row's real state, since nothing was saved.
      *
      * @param array<array-key, mixed> $posted
      * @param list<string> $errors
@@ -84,13 +84,17 @@ class SettingsController extends Controller
      */
     private function _render(array $stored, array $errors, bool $unreadable): Response
     {
+        $rows = SettingsForm::tableRows(
+            is_array($stored['sectionQueryStringParams'] ?? null) ? $stored['sectionQueryStringParams'] : [],
+        );
+        $global = $stored['globalQueryStringParams'] ?? '';
+
         return $this->renderTemplate('_craft-blitz/index', [
-            'stored' => $stored,
+            // The text field escapes its value; the table rows are encoded by tableRows().
+            'globalQueryStringParams' => is_string($global) ? $global : '',
+            'tableRows' => $rows,
             'file' => Plugin::getInstance()->fileSettings(),
-            'sectionOptions' => SettingsForm::selectOptions(
-                $this->_sectionOptions(),
-                is_array($stored['sectionQueryStringParams'] ?? null) ? $stored['sectionQueryStringParams'] : [],
-            ),
+            'sectionOptions' => SettingsForm::selectOptions($this->_sectionOptions(), $rows),
             'errors' => $errors,
             'unreadable' => $unreadable,
         ]);

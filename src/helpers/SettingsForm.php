@@ -8,10 +8,14 @@ namespace lameco\blitz\helpers;
 final class SettingsForm
 {
     /**
-     * The characters a query string key can have that QueryStringExclusion matches. Craft's editable
-     * table writes a text cell's value into the page unescaped, so nothing else may be stored.
+     * The characters a parameter name may not contain: HTML specials, so a stored name never needs
+     * escaping to display, whitespace and control characters, which a name in a URL cannot carry
+     * unencoded, and the comma that separates the names. Anything else, such as `filter:color` or
+     * `q~variant`, can be a working key.
      */
-    private const PARAM_PATTERN = '/^[A-Za-z0-9_.\-\[\]]+$/';
+    private const REFUSED_PATTERN = '/[<>&"\'\s,\x00-\x1F\x7F]/';
+
+    private const PARAM_ERROR = 'a parameter name may not contain < > & " \' , spaces or control characters.';
 
     private const SECTION_PATTERN = '/^[A-Za-z0-9_\-]+:[A-Za-z0-9_\-]+$/';
 
@@ -20,8 +24,9 @@ final class SettingsForm
      * @param mixed $rows The posted editable table rows, keyed by row ID
      * @param list<string> $sectionOptions The `sectionHandle:entryTypeHandle` values of existing entry types
      * @return array{settings: array{globalQueryStringParams: string, sectionQueryStringParams: list<array{section: string, queryStringParams: string}>}, errors: list<string>}
-     * The settings hold only valid parameter names and section values of the handle shape, so they are
-     * safe to render again when there are errors; save them only when there are none.
+     * The settings keep the posted parameter names, refused ones included, so a failed save shows what
+     * was typed; save them only when there are no errors. A section that is not of the handle shape
+     * is emptied. Pass the rows through tableRows() before rendering them.
      */
     public static function clean(mixed $global, mixed $rows, array $sectionOptions): array
     {
@@ -31,7 +36,7 @@ final class SettingsForm
         [$cleanGlobal, $globalValid] = self::_cleanParams($global);
 
         if (!$globalValid) {
-            $errors[] = 'Global query string params: a parameter name may only contain letters, digits and _ . - [ ].';
+            $errors[] = 'Global query string params: ' . self::PARAM_ERROR;
         }
 
         foreach (is_array($rows) ? array_values($rows) : [] as $index => $row) {
@@ -49,7 +54,7 @@ final class SettingsForm
             $label = sprintf('Row %d', $index + 1);
 
             if (!$paramsValid) {
-                $errors[] = sprintf('%s: a parameter name may only contain letters, digits and _ . - [ ].', $label);
+                $errors[] = sprintf('%s: %s', $label, self::PARAM_ERROR);
             }
 
             if (!in_array($section, $sectionOptions, true)) {
@@ -72,6 +77,38 @@ final class SettingsForm
             ],
             'errors' => $errors,
         ];
+    }
+
+    /**
+     * Prepares rows for Craft's editable table, which writes a text cell's value into the textarea as
+     * raw HTML. The parameters are HTML-encoded, so a value from storage or from a failed save cannot
+     * reach the page as markup; a valid name has nothing to encode and shows unchanged. The section is
+     * left as it is: the table renders it through Craft's select, which escapes it.
+     *
+     * @param array<array-key, mixed> $rows
+     * @return list<array{section: string, queryStringParams: string}>
+     */
+    public static function tableRows(array $rows): array
+    {
+        $tableRows = [];
+
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $section = $row['section'] ?? '';
+            $params = $row['queryStringParams'] ?? '';
+
+            $tableRows[] = [
+                'section' => is_string($section) ? $section : '',
+                'queryStringParams' => is_string($params)
+                    ? htmlspecialchars($params, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                    : '',
+            ];
+        }
+
+        return $tableRows;
     }
 
     /**
@@ -99,11 +136,11 @@ final class SettingsForm
     }
 
     /**
-     * @return array{0: string, 1: bool} The valid names joined by commas, and whether every name was valid
+     * @return array{0: string, 1: bool} The names joined by commas, and whether every name was valid
      */
     private static function _cleanParams(mixed $list): array
     {
-        $valid = [];
+        $names = [];
         $allValid = true;
 
         foreach (explode(',', is_string($list) ? $list : '') as $name) {
@@ -113,13 +150,13 @@ final class SettingsForm
                 continue;
             }
 
-            if (preg_match(self::PARAM_PATTERN, $name)) {
-                $valid[] = $name;
-            } else {
+            $names[] = $name;
+
+            if (preg_match(self::REFUSED_PATTERN, $name) !== 0) {
                 $allValid = false;
             }
         }
 
-        return [implode(',', $valid), $allValid];
+        return [implode(',', $names), $allValid];
     }
 }

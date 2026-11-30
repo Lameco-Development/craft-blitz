@@ -43,7 +43,7 @@
         label: 'Global query string params',
         instructions: 'Comma-separated list of query string parameters that bypass the cache on every page when present, whatever their value. `filters[]` matches `filters`.',
         name: 'globalQueryStringParams',
-        value: stored.globalQueryStringParams,
+        value: globalQueryStringParams,
         code: true
     }) }}
 
@@ -67,6 +67,7 @@
         {{ _self.fileNote(fileRows) }}
     {% endif %}
 
+    {# tableRows is encoded by SettingsForm::tableRows(): the table writes text cells into the page as raw HTML. #}
     {{ forms.editableTableField({
         label: 'Query string params that should bypass caching and show a non-cached page',
         name: 'sectionQueryStringParams',
@@ -83,7 +84,7 @@
                 code: true,
             },
         },
-        rows: stored.sectionQueryStringParams,
+        rows: tableRows,
         allowAdd: true,
         allowDelete: true
     }) }}

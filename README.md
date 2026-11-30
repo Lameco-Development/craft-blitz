@@ -55,7 +55,7 @@ Because every URL with a query string is cached as the same page, a parameter th
 - **Global query string params**: a comma-separated list that applies to every page, for example `q,page`.
 - **Per section and entry type**: rows of a section/entry type and its comma-separated parameters.
 
-Write array parameters with or without brackets: `filters[]` matches `?filters[]=1` and `?filters[0]=1`. A parameter name may only contain letters, digits and `_ . - [ ]`.
+Write array parameters with or without brackets: `filters[]` matches `?filters[]=1` and `?filters[0]=1`. A parameter name may not contain `<`, `>`, `&`, quotes, commas, spaces or control characters.
 
 Both settings live on the **Laméco Blitz** page in the CP sidebar, separately on each environment. Only admins see it, and it also works where admin changes are off. The values are stored in the database, not in project config, so they don't travel through git: change them in the CP on each environment. A database copied from production brings production's values along.
 
