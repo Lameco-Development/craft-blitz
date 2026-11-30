@@ -175,6 +175,16 @@ From 6.x:
 - Controller and template details, as long as the behaviour above holds.
 - Whether the request-time read is cached beyond the request.
 
+## Version
+
+A 6.x minor (`feat:` commits, release-please picks the number). Request-time behaviour, the config
+file override and the settings model stay as they are, and the migration carries each environment's
+values over. (Decision: Kevin, 2026-11-30.)
+
+The minor depends on the deploy-script check above, which runs before release: if a project deploys by
+applying project config before migrations, the upgrade empties that environment's exclusions, and the
+version choice comes back to Kevin.
+
 ## Release order
 
 `feature/blitz-docs-defaults` (SSI, refresh mode, the automatic pagination exclusion, Blitz ^5.14.6) is
