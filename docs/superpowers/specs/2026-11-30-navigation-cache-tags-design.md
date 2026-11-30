@@ -1,6 +1,6 @@
 # Navigation menus in the Blitz cache
 
-Status: design, awaiting approval (2026-11-30)
+Status: approved by Kevin (2026-11-30)
 Branch: `feature/navigation-cache-tags`, cut from `origin/development` (e2d68fe)
 
 ## Intent
@@ -73,7 +73,10 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 ### Wiring (`Plugin`, after plugins load, next to the translation registration)
 
 - Only when Navigation is enabled, `verbb\navigation\services\NavigationCache` exists, it is not final
-  and declares `getCachedNodes()`. Otherwise skip, with a `Craft::info()` line naming the reason.
+  and declares `getCachedNodes()` and `buildTagsForQuery()` with the expected parameters. Otherwise
+  skip: `Craft::info()` when Navigation is absent or older than 4.1, `Craft::warning()` naming the
+  reason when Navigation 4.1+ is present but the hook point changed (that is the only signal a
+  breaking Navigation update gives; see Tests).
 - `Navigation::$plugin->set('navigationCache', TaggingNavigationCache::class)`; the class-level
   `EVENT_INVALIDATE` handler still fires for the subclass.
 - Refresh only while Blitz caching is on and Blitz's `refreshCacheEnabled` is on; collect through
@@ -96,9 +99,11 @@ Mapped one-to-one from Navigation's own (`NavigationCache::buildTagsForQuery()` 
 - Unit (no Craft, no database): the read mapping, the invalidation mapping (site wins over menu-wide,
   root, mixed batch with two menus, unknown tags ignored), and that adding tags never creates duplicates
   next to translation tags.
-- Contract: `verbb/navigation` `^4.1` as a dev dependency, with a test that fails if
-  `NavigationCache::getCachedNodes(NodeQuery): ?array` or `buildTagsForQuery()` change shape. (New dev
-  dependency: decision for Kevin.)
+- No `verbb/navigation` dev dependency, following the Enupal Translate pattern
+  (`tests/fixtures/enupal/`, `autoload-dev`): stand-in classes in `tests/fixtures/navigation/` carry
+  only the signatures this plugin relies on, for the tests and PHPStan. A breaking Navigation change
+  therefore shows up as the runtime warning above, not in CI. (Decision: Claude, after Kevin asked
+  how Enupal was set up, 2026-11-30.)
 - Manual on a local project with Navigation 4.1 and Blitz on (ipparking runs 4.1.0): warm cache, change
   a level 2 item, check the fragment and pages expire on that site only; translation tags still present;
   a Dynamic node addition refreshes the menu (non-goal check).
