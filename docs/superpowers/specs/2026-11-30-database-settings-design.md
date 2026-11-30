@@ -138,6 +138,12 @@ value is already gone at step 3. Before release, check the deploy scripts in use
 README's Upgrading section. If a deploy script turns out to apply project config first, stop and bring
 it back to Kevin before release: it may mean switching to the two-release approach.
 
+Checked 2026-11-30: the 21 projects in `~/Sites` that require `lameco/craft-blitz` all deploy with
+Deployer's `recipe/craftcms.php` (v7.5.12 and v8.0.5: `craft:migrate/all` before
+`craft:project-config/apply`), with `craft up` (celsian-website) or with `migrate/all --no-content`
+before apply (i-team-global-website). None applies project config first. Projects not checked out
+locally are unverified.
+
 Disabled plugin: Craft only runs migrations for enabled plugins
 (`vendor/craftcms/cms/src/console/controllers/MigrateController.php:306`), so on an environment where
 `_craft-blitz` is disabled, the YAML removes the key without a copy. A disabled install applies no
