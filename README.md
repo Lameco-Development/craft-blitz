@@ -114,7 +114,7 @@ Blitz's own `blitz/cache/refresh` doesn't do this: under the forced refresh mode
   - Each environment must run plugin migrations before `php craft project-config/apply`. `php craft up` and Deployer's stock Craft recipe do.
   - Enable the plugin on every environment, in an earlier deploy: where admin changes are off, enabling it comes through project config, which a deploy applies after the migrations, so the same deploy would still skip them. Craft skips the migrations of a disabled plugin; its values are then lost when project config is applied, so re-enter them in the CP after enabling it.
   - On your own machine, make sure project config has no pending changes. Otherwise `php craft up` doesn't write the YAML, and `project-config/apply` later fails on the schema version.
-  - Check that each environment takes a database backup before the migration. `php craft up` takes one when `backupOnUpdate` is on (the default); if the deploy doesn't, take one separately.
+  - Make sure a database backup from before the migration exists on each environment. Craft only takes one automatically in `php craft up` and `php craft migrate`, and only while `backupOnUpdate` is on (the default); a deploy that migrates another way needs a separate backup.
 
   Then:
 
